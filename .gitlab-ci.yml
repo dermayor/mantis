@@ -12,7 +12,7 @@ build:
 #  <<: *rules
   before_script:
     - >
-      apt-get update && apt-get install -y
+      apt-get update && apt-get install -y --no-install-recommends
       build-essential cmake python3-pybind11 pybind11-dev
       libboost-program-options-dev
       nlohmann-json3-dev
@@ -25,10 +25,11 @@ build-uhd:
   image: ubuntu:latest
 #  <<: *rules
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends \
-        build-essential cmake libboost-program-options-dev \
-        nlohmann-json3-dev python3-pybind11 pybind11-dev \
-        libuhd-dev
+    - >
+      apt-get update && apt-get install -y --no-install-recommends
+      build-essential cmake libboost-program-options-dev
+      nlohmann-json3-dev python3-pybind11 pybind11-dev
+      libuhd-dev
   script:
     - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     - cmake --build build
