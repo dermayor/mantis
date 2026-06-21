@@ -1,10 +1,15 @@
 stages:
   - build
 
+#.rules: &rules
+#  rules:
+#    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+#    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
 build:
   stage: build
   image: ubuntu:latest
-  <<: *rules
+#  <<: *rules
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake python3-pybind11 pybind11-dev \
@@ -17,7 +22,7 @@ build:
 build-uhd:
   stage: build
   image: ubuntu:latest
-  <<: *rules
+#  <<: *rules
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake libboost-program-options-dev \
@@ -34,6 +39,6 @@ build-docker:
     - docker:27-dind
   variables:
     DOCKER_TLS_CERTDIR: "/certs"
-  <<: *rules
+#  <<: *rules
   script:
     - docker build . -t "mantis:$CI_COMMIT_SHA"
