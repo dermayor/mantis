@@ -8,7 +8,7 @@ stages:
 
 build:
   stage: build
-  image: ubuntu:latest
+  image: ubuntu:24.04
 #  <<: *rules
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends \
