@@ -233,17 +233,43 @@ install(
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mantis)
 
 #####################################################################################
-##                                   executables                                   ##
+##                                   executable                                    ##
 #####################################################################################
 
 # mantis
-add_executable(mantis_bin ${CMAKE_CURRENT_SOURCE_DIR}/src/mantis.cpp
-                          ${MANTIS_BINARIES_ADDITIONAL_SOURCES})
+add_executable(mantis_bin ${CMAKE_CURRENT_SOURCE_DIR}/src/mantis.cpp)
 
 target_link_libraries(mantis_bin PRIVATE mantis Boost::program_options)
 set_target_properties(mantis_bin PROPERTIES OUTPUT_NAME mantis)
 
 install(TARGETS mantis_bin DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+
+#####################################################################################
+##                                   examples                                      ##
+#####################################################################################
+
+if(COMPILE_EXAMPLES)
+  set(EXAMPLES "")
+  
+  add_executable(cw_tx ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/cw_tx.cpp)
+  list(APPEND EXAMPLES cw_tx)
+  target_link_libraries(cw_tx PRIVATE mantis Boost::program_options)
+  
+  add_executable(find_devices ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/find_devices.cpp)
+  list(APPEND EXAMPLES find_devices) 
+  target_link_libraries(find_devices PRIVATE mantis Boost::program_options)
+  
+  add_executable(rx_to_file ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/rx_to_file.cpp)
+  list(APPEND EXAMPLES rx_to_file) 
+  target_link_libraries(rx_to_file PRIVATE mantis Boost::program_options)
+ 
+  add_executable(tx_from_file ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/tx_from_file.cpp) 
+  list(APPEND EXAMPLES tx_from_file)
+  target_link_libraries(tx_from_file PRIVATE mantis Boost::program_options)
+  
+endif()
+
 
 #####################################################################################
 ##                MantisConfig.cmake and MantisConfigVersion.cmake                 ##

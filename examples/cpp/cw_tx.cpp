@@ -1,6 +1,7 @@
-#include <mantis/mantis.h>
-#include <fstream>
 #include <boost/program_options.hpp>
+#include <mantis/mantis.h>
+
+#include <mantis/detail/utilities/prints.h> // This should NOT be included by third party users
 
 namespace po = boost::program_options;
 
@@ -12,18 +13,16 @@ static constexpr size_t INDICATOR_SLEEP_TIME = 5;
 
 static std::string program_description = "Transmit CW at specified parameters.";
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     po::options_description desc(program_description + "\nOptions");
-    desc.add_options()
-            ("help,h", "produce help message")
-            ("args", po::value<std::string>(), "device args str")
-            ("freq", po::value<double>()->default_value(100e6, "100e6"), "Tx freq [Hz], will default to 100MHz")
-            ("lo", po::value<double>(), "lo offset freq [Hz] By default will allow SDR lib to choose most fitting lo")
-            ("rate", po::value<double>()->default_value(10e6, "10e6"), "Tx rate [Sps], will default to 10 MSps")
-            ("gain", po::value<double>()->default_value(0.0), "Tx gain")
-            ("master_clock_rate,mcr", po::value<double>(),
-             "master clock rate; can also be passed in args as master_clock_rate. This argument takes precedence")
-            ("channel", po::value<size_t>()->default_value(0), "channel num");
+    desc.add_options()("help,h", "produce help message")("args", po::value<std::string>(), "device args str")(
+        "freq", po::value<double>()->default_value(100e6, "100e6"), "Tx freq [Hz], will default to 100MHz")(
+        "lo", po::value<double>(), "lo offset freq [Hz] By default will allow SDR lib to choose most fitting lo")(
+        "rate", po::value<double>()->default_value(10e6, "10e6"), "Tx rate [Sps], will default to 10 MSps")(
+        "gain", po::value<double>()->default_value(0.0), "Tx gain")(
+        "master_clock_rate,mcr", po::value<double>(),
+        "master clock rate; can also be passed in args as master_clock_rate. This argument takes precedence")(
+        "channel", po::value<size_t>()->default_value(0), "channel num");
 
     po::variables_map vm;
     po::store(po::parse_command_line(argc, argv, desc), vm);
@@ -37,8 +36,6 @@ int main(int argc, char **argv) {
 
     mantis::utils::pversion();
 
-    auto &d_manager = mantis::device_manager::get_instance();
-
     /// acquire sdr
     mantis::params::msdr_params params{};
     if (vm.count("args")) {
@@ -51,7 +48,7 @@ int main(int argc, char **argv) {
         params.master_clock_rate = vm["master_clock_rate"].as<double>();
     }
 
-    if (!mantis::errors::succeeded(d_manager.init(1, params))) {
+    if (!mantis::errors::succeeded(mantis::init(1, params))) {
         throw mantis::runtime_error("Could not init relevant SDR");
     }
 
@@ -63,7 +60,7 @@ int main(int argc, char **argv) {
     size_t channel = vm["channel"].as<size_t>();
 
     /// try to acquire channel
-    auto [err, tx_channel] = d_manager.get_tx_channel(params, channel);
+    auto [err, tx_channel] = mantis::get_tx_channel(params, channel);
     if (!mantis::errors::succeeded(err)) {
         mantis::utils::perror("Failed to Acquire Channel: " + mantis::errors::mantis_errno(err));
     }
@@ -71,37 +68,35 @@ int main(int argc, char **argv) {
     /// configure channel
     double ac_freq = tx_channel->set_freq(freq, lo);
     if (!PASSES_THRESHOLD(ac_freq, freq)) {
-        mantis::utils::pwarn(
-            "Couldn't set freq to: " + std::to_string(freq) + ". Actual freq: " + std::to_string(ac_freq) + " Hz");
+        mantis::utils::pwarn("Couldn't set freq to: " + std::to_string(freq) +
+                             ". Actual freq: " + std::to_string(ac_freq) + " Hz");
     }
 
     double ac_gain = tx_channel->set_gain(gain);
     if (!PASSES_THRESHOLD(ac_gain, gain)) {
-        mantis::utils::pwarn(
-            "Couldn't set gain to: " + std::to_string(gain) + ". Actual gain: " + std::to_string(ac_gain) + " dB");
+        mantis::utils::pwarn("Couldn't set gain to: " + std::to_string(gain) +
+                             ". Actual gain: " + std::to_string(ac_gain) + " dB");
     }
 
     double ac_rate = tx_channel->set_rate(rate);
     if (!PASSES_THRESHOLD(ac_rate, rate)) {
-        mantis::utils::pwarn(
-            "Couldn't set rate to: " + std::to_string(rate) + ". Actual rate: " + std::to_string(ac_rate) + " Sps");
+        mantis::utils::pwarn("Couldn't set rate to: " + std::to_string(rate) +
+                             ". Actual rate: " + std::to_string(ac_rate) + " Sps");
     }
 
     int sample_size;
     if (mantis::config::CPU_SAMPLE_FORMAT == "fc32") {
         sample_size = 8;
-    } else if (mantis::config::CPU_SAMPLE_FORMAT ==
-               "fc64") {
+    } else if (mantis::config::CPU_SAMPLE_FORMAT == "fc64") {
         // should also not be mantis api, consider compiling with diff library target for these
         sample_size = 16;
     } else {
         mantis::utils::perror("Unknown sample formant");
         return EXIT_FAILURE;
     }
-    (void) sample_size;
+    (void)sample_size;
 
-
-    char *tx_buff = (char *) malloc(TX_BUFF_SIZE * sizeof(char));
+    char* tx_buff = (char*)malloc(TX_BUFF_SIZE * sizeof(char));
     if (!tx_buff) {
         mantis::utils::perror("Failed to malloc Tx buffer");
         return EXIT_FAILURE;
@@ -109,13 +104,13 @@ int main(int argc, char **argv) {
 
     // gen samples
     if (sample_size == 8) {
-        auto data_ptr = reinterpret_cast<std::complex<float> *>(tx_buff);
+        auto data_ptr = reinterpret_cast<std::complex<float>*>(tx_buff);
         static std::complex<float> sample = {1, 0};
         for (int i = 0; i < TX_BUFF_SIZE / sample_size; i++) {
             data_ptr[i] = sample;
         }
     } else {
-        auto *data_ptr = reinterpret_cast<std::complex<double> *>(tx_buff);
+        auto* data_ptr = reinterpret_cast<std::complex<double>*>(tx_buff);
         static std::complex<double> sample = {1, 0};
         for (int i = 0; i < TX_BUFF_SIZE / sample_size; i++) {
             // gotta love strong typing

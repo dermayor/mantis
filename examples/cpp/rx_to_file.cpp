@@ -1,10 +1,8 @@
-//
-// Created by Jon Kler on 6/10/25.
-//
-
-#include <mantis/mantis.h>
-#include <fstream>
 #include <boost/program_options.hpp>
+#include <fstream>
+#include <mantis/mantis.h>
+
+#include <mantis/detail/utilities/prints.h> // This should NOT be included by third party users
 
 namespace po = boost::program_options;
 
@@ -16,20 +14,19 @@ static std::string program_description = "Receive samples at specified RX params
 
 #define PASSES_THRESHOLD(a, b) (std::abs(a - b) < threshold)
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     po::options_description desc(program_description + "\nOptions");
-    desc.add_options()
-            ("help,h", "produce help message")
-            ("filename", po::value<std::string>()->required(),
-             "REQUIRED. Full path of the file to write to. Opens in overwrite mode")
-            ("args", po::value<std::string>(), "device args str")
-            ("freq", po::value<double>()->default_value(100e6, "100e6"), "Rx freq [Hz], will default to 100MHz")
-            ("lo", po::value<double>(), "lo offset freq [Hz] By default will allow SDR lib to choose most fitting lo")
-            ("rate", po::value<double>()->default_value(10e6, "10e6"), "Rx rate [Sps], will default to 10 MSps")
-            ("gain", po::value<double>()->default_value(0.0), "Rx gain")
-            ("master_clock_rate,mcr", po::value<double>(),
-             "master clock rate; can also be passed in args as master_clock_rate. This argument takes precedence")
-            ("channel", po::value<size_t>()->default_value(0), "channel num");
+    desc.add_options()("help,h", "produce help message")(
+        "filename", po::value<std::string>()->required(),
+        "REQUIRED. Full path of the file to write to. Opens in overwrite mode")(
+        "args", po::value<std::string>(), "device args str")("freq", po::value<double>()->default_value(100e6, "100e6"),
+                                                             "Rx freq [Hz], will default to 100MHz")(
+        "lo", po::value<double>(), "lo offset freq [Hz] By default will allow SDR lib to choose most fitting lo")(
+        "rate", po::value<double>()->default_value(10e6, "10e6"), "Rx rate [Sps], will default to 10 MSps")(
+        "gain", po::value<double>()->default_value(0.0), "Rx gain")(
+        "master_clock_rate,mcr", po::value<double>(),
+        "master clock rate; can also be passed in args as master_clock_rate. This argument takes precedence")(
+        "channel", po::value<size_t>()->default_value(0), "channel num");
 
     po::variables_map vm;
     po::store(po::parse_command_line(argc, argv, desc), vm);
@@ -41,17 +38,14 @@ int main(int argc, char **argv) {
 
     po::notify(vm);
 
-
     mantis::utils::pversion();
-    
+
     /// first, try to open file
     std::ofstream file(vm["filename"].as<std::string>(), std::ios::out | std::ios::binary);
     if (!file.is_open()) {
         mantis::utils::perror("Failed to open file: " + vm["filename"].as<std::string>());
         return EXIT_FAILURE;
     }
-
-    auto &d_manager = mantis::device_manager::get_instance();
 
     /// acquire sdr
     mantis::params::msdr_params params{};
@@ -65,7 +59,7 @@ int main(int argc, char **argv) {
         params.master_clock_rate = vm["master_clock_rate"].as<double>();
     }
 
-    if (!mantis::errors::succeeded(d_manager.init(1, params))) {
+    if (!mantis::errors::succeeded(mantis::init(1, params))) {
         throw mantis::runtime_error("Could not init relevant SDR");
     }
 
@@ -77,7 +71,7 @@ int main(int argc, char **argv) {
     size_t channel = vm["channel"].as<size_t>();
 
     /// try to acquire channel
-    auto [err, rx_channel] = d_manager.get_rx_channel(params, channel);
+    auto [err, rx_channel] = mantis::get_rx_channel(params, channel);
     if (!mantis::errors::succeeded(err)) {
         mantis::utils::perror("Failed to Acquire Channel: " + mantis::errors::mantis_errno(err));
     }
@@ -85,23 +79,23 @@ int main(int argc, char **argv) {
     /// configure channel
     double ac_freq = rx_channel->set_freq(freq, lo);
     if (!PASSES_THRESHOLD(ac_freq, freq)) {
-        mantis::utils::pwarn(
-            "Couldn't set freq to: " + std::to_string(freq) + ". Actual freq: " + std::to_string(ac_freq) + " Hz");
+        mantis::utils::pwarn("Couldn't set freq to: " + std::to_string(freq) +
+                             ". Actual freq: " + std::to_string(ac_freq) + " Hz");
     }
 
     double ac_gain = rx_channel->set_gain(gain);
     if (!PASSES_THRESHOLD(ac_gain, gain)) {
-        mantis::utils::pwarn(
-            "Couldn't set gain to: " + std::to_string(gain) + ". Actual gain: " + std::to_string(ac_gain) + " dB");
+        mantis::utils::pwarn("Couldn't set gain to: " + std::to_string(gain) +
+                             ". Actual gain: " + std::to_string(ac_gain) + " dB");
     }
 
     double ac_rate = rx_channel->set_rate(rate);
     if (!PASSES_THRESHOLD(ac_rate, rate)) {
-        mantis::utils::pwarn(
-            "Couldn't set rate to: " + std::to_string(rate) + ". Actual rate: " + std::to_string(ac_rate) + " Hz");
+        mantis::utils::pwarn("Couldn't set rate to: " + std::to_string(rate) +
+                             ". Actual rate: " + std::to_string(ac_rate) + " Hz");
     }
 
-    char *rx_buff = (char *) malloc(RX_BUFF_SIZE * sizeof(char));
+    char* rx_buff = (char*)malloc(RX_BUFF_SIZE * sizeof(char));
     if (!rx_buff) {
         mantis::utils::perror("Failed to malloc Rx buffer");
         return EXIT_FAILURE;
@@ -110,15 +104,14 @@ int main(int argc, char **argv) {
     int sample_size;
     if (mantis::config::CPU_SAMPLE_FORMAT == "fc32") {
         sample_size = 8;
-    } else if (mantis::config::CPU_SAMPLE_FORMAT ==
-               "fc64") {
+    } else if (mantis::config::CPU_SAMPLE_FORMAT == "fc64") {
         // should also not be mantis api, consider compiling with diff library target for these
         sample_size = 16;
     } else {
         mantis::utils::perror("Unknown sample formant");
         return EXIT_FAILURE;
     }
-    (void) sample_size;
+    (void)sample_size;
 
     mantis::go::mrx_metadata rx_md{.start_of_burst = true};
 
@@ -145,7 +138,7 @@ int main(int argc, char **argv) {
         }
 
         rx_channel->receive(rx_buff, sample_size, sample_num, rx_md);
-        rx_md.has_time_spec = false; // reset timespec so we dont schedule the next recv to be in the past 
+        rx_md.has_time_spec = false; // reset timespec so we dont schedule the next recv to be in the past
         file.write(rx_buff, sample_num);
     }
 }
