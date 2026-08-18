@@ -1,7 +1,3 @@
-//
-// Created by Jon Kler on 5/6/25.
-//
-
 #pragma once
 
 #include "uhd_channel.h"
@@ -14,20 +10,18 @@ namespace mantis::driver_impl::uhd_i {
      * @brief uhd implementation of the mrx_channel (i_channel<i_rx_channel>)
      */
     class uhd_rx_channel : public uhd_channel<interfaces::i_rx_channel> {
-    public:
+      public:
         uhd_rx_channel() = delete;
 
-        uhd_rx_channel(const uhd_rx_channel &other) = delete;
+        uhd_rx_channel(const uhd_rx_channel& other) = delete;
 
         explicit uhd_rx_channel(params::msdr_params _params, params::mchannel_params _channel_params,
                                 uhd::usrp::multi_usrp::sptr _source, uhd::rx_streamer::sptr _stream,
-                                uhd::device_addr_t _device_info) : uhd_channel(std::move(_params), _channel_params,
-                                                                               std::move(_source),
-                                                                               std::move(_device_info)),
-                                                                   stream(std::move(_stream)) {}
+                                uhd::device_addr_t _device_info)
+            : uhd_channel(std::move(_params), _channel_params, std::move(_source), std::move(_device_info)),
+              stream(std::move(_stream)) {}
 
-        void
-        receive(char *data, size_t sample_size, size_t num_samples, go::mrx_metadata &rx_metadata) override;
+        size_t receive(char* data, size_t sample_size, size_t num_samples, go::mrx_metadata& rx_metadata) override;
 
         double set_rate(double rate) override;
 
@@ -49,7 +43,7 @@ namespace mantis::driver_impl::uhd_i {
 
         bool can_set_power_ref() override;
 
-    private:
+      private:
         uhd::rx_streamer::sptr stream;
     };
-}
+} // namespace mantis::driver_impl::uhd_i

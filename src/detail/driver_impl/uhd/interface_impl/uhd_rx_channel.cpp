@@ -1,13 +1,9 @@
-//
-// Created by Jon Kler on 5/6/25.
-//
-
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_rx_channel.h"
 #include "mantis/detail/driver_impl/uhd/utilities/uhd_utils.h"
 #include "mantis/detail/utilities/time_utils.h"
 
-void mantis::driver_impl::uhd_i::uhd_rx_channel::receive(char *data, size_t sample_size, size_t num_samples,
-                                                         go::mrx_metadata &rx_metadata) {
+size_t mantis::driver_impl::uhd_i::uhd_rx_channel::receive(char* data, size_t sample_size, size_t num_samples,
+                                                           go::mrx_metadata& rx_metadata) {
     uhd::rx_metadata_t rx_md = rx_metadata.convert_to_uhd_md_rx();
 
     uhd::stream_cmd_t stream_cmd{uhd::stream_cmd_t::STREAM_MODE_NUM_SAMPS_AND_DONE};
@@ -18,14 +14,10 @@ void mantis::driver_impl::uhd_i::uhd_rx_channel::receive(char *data, size_t samp
     }
     this->stream->issue_stream_cmd(stream_cmd);
 
-    size_t samples_received = 0;
-    while (samples_received < num_samples) {
-        size_t offset = samples_received * sample_size;
-        samples_received += this->stream->recv(data + offset, num_samples - offset, rx_md, rx_metadata.timeout,
-                                               rx_metadata.one_packet);
-    }
+    size_t samples_received = this->stream->recv(data, num_samples, rx_md, rx_metadata.timeout, rx_metadata.one_packet);
 
     go::mrx_metadata::from_uhd_md_rx(rx_metadata, rx_md);
+    return samples_received;
 }
 
 double mantis::driver_impl::uhd_i::uhd_rx_channel::set_rate(double rate) {
@@ -52,7 +44,6 @@ double mantis::driver_impl::uhd_i::uhd_rx_channel::get_rate() {
     return this->get_source()->get_rx_rate(this->get_channel_num());
 }
 
-
 double mantis::driver_impl::uhd_i::uhd_rx_channel::get_freq() {
     return this->get_source()->get_rx_freq(this->get_channel_num());
 }
@@ -63,11 +54,11 @@ double mantis::driver_impl::uhd_i::uhd_rx_channel::get_gain() {
 
 std::vector<double> mantis::driver_impl::uhd_i::uhd_rx_channel::get_valid_sample_rates() {
     std::vector<uhd::range_t> uhd_range_rates = this->get_source()->get_rx_rates(
-            this->get_channel_num()); // unclear why the range_t is needed, using first value
+        this->get_channel_num()); // unclear why the range_t is needed, using first value
     std::vector<double> rates;
     rates.resize(uhd_range_rates.size());
 
-    for (const auto &range: uhd_range_rates) {
+    for (const auto& range : uhd_range_rates) {
         rates.emplace_back(range.start());
     }
 

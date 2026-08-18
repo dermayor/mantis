@@ -32,6 +32,12 @@ static constexpr const char* default_str_param = "";
     PARAM(clock_source, "internal")                                                                                    \
     PARAM(time_source, "internal")
 
+#define MSDR_SPECIFIC_PARAMS                                                                                           \
+    PARAM(tx_channel_num, size_t, 0)                                                                                   \
+    PARAM(rx_channel_num, size_t, 0)                                                                                   \
+    PARAM(is_gpio_capable, bool, 0)                                                                                    \
+    PARAM(gpio_pin_num, size_t, 0)
+
 namespace mantis::params {
     /**
      * @brief msdr_params is a struct that contains all the parameters needed to
@@ -46,6 +52,9 @@ namespace mantis::params {
 #define PARAM(param, default_val) std::string param{default_val};
         MSDR_SEARCH_PARAMS
         MSDR_CONFIG_PARAMS
+#undef PARAM
+#define PARAM(param, type, default_val) type param{default_val};
+        MSDR_SPECIFIC_PARAMS
 #undef PARAM
 
         /**

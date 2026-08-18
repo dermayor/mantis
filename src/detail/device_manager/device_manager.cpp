@@ -1,6 +1,6 @@
 #include "mantis/detail/device_manager/device_manager.h"
-#include <fstream>
 #include "mantis/detail/utilities/prints.h"
+#include <fstream>
 #include <nlohmann/json.hpp>
 
 #ifdef M_UHD
@@ -94,7 +94,9 @@ mantis::errors::error_code mantis::device_manager::init_internal(int num, std::v
     if (!config::ALLOW_VIRTUAL && needed_sdrs > 0) {
         return errors::error_code::INSUFFICIENT_SDRS_FOUND;
     }
-
+/**
+ * TODO will have to also check for num of each channel type when initing
+ */
 #ifdef M_UHD
     if (!config::FORCE_VIRTUAL) {
         auto err = driver_impl::uhd_i::uhd_device_finder::init(uhd_sdrs, o_found_sdrs, msdr_params);
@@ -262,4 +264,3 @@ void mantis::device_manager::configure() {
         }
     }
 }
-
