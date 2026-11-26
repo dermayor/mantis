@@ -1,0 +1,111 @@
+stages:
+  - Preflight
+  - Code Analysis
+  - Test
+  - SonarQube Vulnerability Report
+  - Build
+  - Deploy
+
+#include:
+#  - local: .gitlab/ci/workflows/sonarqube.yml
+include:
+  - local: .gitlab/ci/workflows/lint.yml
+  - local: .gitlab/ci/workflows/docs_coverage.yml
+  - local: .gitlab/ci/workflows/test.yml
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
+      when: always
+    - when: never
+
+Mantis base image:
+  stage: Preflight
+  rules:
+    # MR / Master branch
+    - if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - examples/*
+        - src/**/*
+        - include/**/*
+        - .gitlab/ci/workflows/**/*
+        - .gitlab-ci.yml
+        - CMakeLists.txt
+      when: always
+    # Dockerfile changes -> push to latest
+    - changes:
+        - Dockerfile
+      when: always
+    # Tagging (for 'Deploy debian')
+    - if: '$CI_COMMIT_TAG'
+      when: always
+    - when: never
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+  script:
+    - docker build -t ${CI_REGISTRY}/teamkernelsgroup/mantis/base:latest --target base .
+    - docker push ${CI_REGISTRY}/teamkernelsgroup/mantis/base:latest
+
+Build Mantis:
+  stage: Build
+  image: ubuntu:noble
+  script:
+    - ./.devops/install.sh
+
+Deploy debian:
+  stage: Deploy
+  image:
+    name: ${CI_REGISTRY}/teamkernelsgroup/mantis/base:latest
+    entrypoint: [""]
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: always
+    - when: never
+  tags:
+    - pc
+  needs:
+    - Mantis base image
+  script:
+    # Building the package
+    - cmake -B build
+    - cmake --build build -- -j ${NUM_PROCS}
+    - pushd build && cpack && popd
+    # Test installation of debian
+    - apt update
+    - apt install -y ./build/*.deb
+    - mantis-cli -h
+    # Upload to nexus
+    - apt install -y python3-requests
+#    - python3 .devops/upload_to_nexus.py
+  variables:
+    NEXUS_REPO: ""
+  artifacts:
+    paths:
+      - ./build/*.deb
+
+Deploy mantis-cli docker image:
+  stage: Deploy
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: always
+    - when: never
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+  script:
+    - docker build -t ${CI_REGISTRY_IMAGE}/cli:${CI_COMMIT_TAG} --target cli .
+    - docker push ${CI_REGISTRY_IMAGE}/cli:${CI_COMMIT_TAG}
+    # Promote to `latest`
+    - docker tag ${CI_REGISTRY_IMAGE}/cli:${CI_COMMIT_TAG} ${CI_REGISTRY_IMAGE}/cli:latest
+    - docker push ${CI_REGISTRY_IMAGE}/cli:latest
+
+Build and Deploy Docs:
+  stage: Deploy
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"'
+      when: always
+    - when: never
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+  script:
+    - docker build -f docs/Dockerfile -t ${CI_REGISTRY_IMAGE}/docs:latest .
+    - docker push ${CI_REGISTRY_IMAGE}/docs:latest

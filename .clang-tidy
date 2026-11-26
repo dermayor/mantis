@@ -1,0 +1,215 @@
+---
+# clang-tidy configuration for mantis project
+
+Checks: "-*,\
+  readability-identifier-naming,\
+  modernize-use-nullptr,\
+  modernize-use-override,\
+  modernize-use-default-member-init,\
+  modernize-use-emplace,\
+  modernize-use-nodiscard,\
+  modernize-avoid-c-arrays,\
+  modernize-deprecated-headers,\
+  modernize-redundant-void-arg,\
+  modernize-use-auto,\
+  modernize-use-equals-default,\
+  modernize-use-equals-delete,\
+  modernize-use-using,\
+  modernize-make-unique,\
+  modernize-make-shared,\
+  readability-const-return-type,\
+  misc-const-correctness,\
+  google-readability-casting,\
+  cppcoreguidelines-special-member-functions,\
+  google-explicit-constructor,\
+  cppcoreguidelines-avoid-non-const-global-variables,\
+  cppcoreguidelines-owning-memory,\
+  readability-function-size,\
+  readability-braces-around-statements,\
+  readability-else-after-return,\
+  readability-redundant-control-flow,\
+  readability-redundant-member-init,\
+  readability-redundant-preprocessor,\
+  readability-simplify-boolean-expr,\
+  readability-qualified-auto,\
+  llvm-include-order,\
+  google-build-using-namespace,\
+  misc-static-assert,\
+  readability-commented-out-code,\
+  bugprone-argument-comment,\
+  bugprone-assert-side-effect,\
+  bugprone-bool-pointer-implicit-conversion,\
+  bugprone-copy-constructor-init,\
+  bugprone-dangling-handle,\
+  bugprone-exception-escape,\
+  bugprone-incorrect-roundings,\
+  bugprone-integer-division,\
+  bugprone-macro-parentheses,\
+  bugprone-misplaced-operator-in-strlen-in-alloc,\
+  bugprone-misplaced-widening-cast,\
+  bugprone-move-forwarding-reference,\
+  bugprone-multiple-statement-macro,\
+  bugprone-parent-virtual-call,\
+  bugprone-sizeof-container,\
+  bugprone-sizeof-expression,\
+  bugprone-string-constructor,\
+  bugprone-string-integer-assignment,\
+  bugprone-suspicious-memset-usage,\
+  bugprone-swapped-arguments,\
+  bugprone-terminating-continue,\
+  bugprone-too-small-loop-variable,\
+  bugprone-undefined-memory-manipulation,\
+  bugprone-unhandled-self-assignment,\
+  bugprone-use-after-move,\
+  bugprone-virtual-near-miss,\
+  cppcoreguidelines-avoid-goto,\
+  cppcoreguidelines-init-variables,\
+  cppcoreguidelines-interfaces-global-init,\
+  cppcoreguidelines-narrowing-conversions,\
+  cppcoreguidelines-no-malloc,\
+  cppcoreguidelines-prefer-member-initializer,\
+  cppcoreguidelines-pro-bounds-array-to-pointer-decay,\
+  cppcoreguidelines-pro-bounds-constant-array-index,\
+  cppcoreguidelines-pro-type-cstyle-cast,\
+  cppcoreguidelines-pro-type-reinterpret-cast,\
+  cppcoreguidelines-pro-type-static-downcast,\
+  cppcoreguidelines-pro-type-vararg,\
+  cppcoreguidelines-slicing,\
+  performance-for-range-copy,\
+  performance-implicit-conversion-in-loop,\
+  performance-inefficient-algorithm,\
+  performance-inefficient-string-concatenation,\
+  performance-inefficient-vector-operation,\
+  performance-move-const-arg,\
+  performance-move-constructor-init,\
+  performance-no-automatic-move,\
+  performance-noexcept-move-constructor,\
+  performance-trivially-destructible,\
+  performance-type-promotion-in-math-fn,\
+  performance-unnecessary-copy-initialization,\
+  performance-unnecessary-value-param"
+
+WarningsAsErrors: "readability-identifier-naming,google-readability-casting,cppcoreguidelines-pro-type-cstyle-cast,cppcoreguidelines-owning-memory,cppcoreguidelines-avoid-non-const-global-variables,google-explicit-constructor,llvm-include-order,readability-commented-out-code"
+
+HeaderFilterRegex: '.*\.(h|hpp|cuh)$'
+
+CheckOptions:
+  # Naming conventions (readability-identifier-naming)
+
+  # Classes: snake_case
+  - key: readability-identifier-naming.ClassCase
+    value: lower_case
+  - key: readability-identifier-naming.ClassPrefix
+    value: ''
+
+  # Structs: snake_case
+  - key: readability-identifier-naming.StructCase
+    value: lower_case
+
+  # Abstract/Interface classes: I prefix
+  - key: readability-identifier-naming.AbstractClassPrefix
+    value: 'I'
+
+  # Functions: snake_case
+  - key: readability-identifier-naming.FunctionCase
+    value: lower_case
+  - key: readability-identifier-naming.MethodCase
+    value: lower_case
+
+  # Local variables: snake_case
+  - key: readability-identifier-naming.LocalVariableCase
+    value: lower_case
+
+  # Class member variables: _snake_case (trailing underscore)
+  - key: readability-identifier-naming.MemberCase
+    value: lower_case
+  - key: readability-identifier-naming.MemberPrefix
+    value: '_'
+
+  # Constants (const / constexpr at namespace/global scope): snake_case
+  - key: readability-identifier-naming.ConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.ConstexprVariableCase
+    value: lower_case
+
+  # Local const variables: snake_case (overrides ConstantCase for locals)
+  - key: readability-identifier-naming.LocalConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.LocalConstantPrefix
+    value: ''
+
+  # Const parameters: snake_case (overrides ConstantCase for params)
+  - key: readability-identifier-naming.LocalConstantPointerCase
+    value: lower_case
+  - key: readability-identifier-naming.ConstantParameterCase
+    value: lower_case
+  - key: readability-identifier-naming.ConstantParameterPrefix
+    value: ''
+
+  # Enum types: snake_case
+  - key: readability-identifier-naming.EnumCase
+    value: lower_case
+
+  # Enum values: ALL_CAPS
+  - key: readability-identifier-naming.EnumConstantCase
+    value: UPPER_CASE
+
+  # Namespaces: snake_case
+  - key: readability-identifier-naming.NamespaceCase
+    value: lower_case
+
+  # Macros: ALL_CAPS
+  - key: readability-identifier-naming.MacroDefinitionCase
+    value: UPPER_CASE
+
+  # Static variables: s_snake_case
+  - key: readability-identifier-naming.StaticVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.StaticVariablePrefix
+    value: 's_'
+
+  # Thread local variables: tl_snake_case
+  - key: readability-identifier-naming.ThreadLocalVariableCase
+    value: lower_case
+  - key: readability-identifier-naming.ThreadLocalVariablePrefix
+    value: 'tl_'
+
+  # Global variables: snake_case
+  - key: readability-identifier-naming.GlobalVariableCase
+    value: lower_case
+
+  # Template parameters: PascalCase
+  - key: readability-identifier-naming.TemplateParameterCase
+    value: CamelCase
+
+  # Parameters: snake_case
+  - key: readability-identifier-naming.ParameterCase
+    value: lower_case
+
+  # Function size / parameter count
+  - key: readability-function-size.ParameterThreshold
+    value: '6'
+  - key: readability-function-size.StatementThreshold
+    value: '800'
+
+  # Rule of 0/3/5
+  - key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor
+    value: 'true'
+  - key: cppcoreguidelines-special-member-functions.AllowMissingMoveFunctions
+    value: 'false'
+
+  # misc-const-correctness
+  - key: misc-const-correctness.AnalyzeValues
+    value: 'true'
+  - key: misc-const-correctness.AnalyzeReferences
+    value: 'true'
+  - key: misc-const-correctness.WarnPointersAsValues
+    value: 'false'
+  - key: misc-const-correctness.TransformValues
+    value: 'false'
+
+  # modernize-use-auto
+  - key: modernize-use-auto.MinTypeNameLength
+    value: '5'
+  - key: modernize-use-auto.RemoveStars
+    value: 'false'

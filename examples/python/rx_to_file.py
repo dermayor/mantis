@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+
 import mantis
 from mantis import errors as me
 from mantis import utils as mu
@@ -77,44 +79,27 @@ def main():
     # init sdr
     err = d_manager.init(1, params)
     if err != me.error_code.SUCCESS:
-        mu.perror("Could not init relevant SDR: " + me.mantis_errno(err))
+        mu.perror(f"Could not init relevant SDR: {me.mantis_errno(err)}")
         return
 
     # acquire channel
     err, rx_channel = d_manager.get_rx_channel(params, channel_num)
     if err != me.error_code.SUCCESS:
-        mu.perror("Failed to acquire RX channel: " + me.mantis_errno(err))
+        mu.perror(f"Failed to acquire RX channel: {me.mantis_errno(err)}")
         return
 
     # configure channel
     ac_freq = rx_channel.set_freq(freq, lo)
     if not passes_threshold(ac_freq, freq):
-        mu.pwarn(
-            "Couldn't set freq to: "
-            + str(freq)
-            + ". Actual freq: "
-            + str(ac_freq)
-            + " Hz"
-        )
+        mu.pwarn(f"Couldn't set freq to: {freq}. Actual freq: {ac_freq} Hz")
 
     ac_gain = rx_channel.set_gain(gain)
     if not passes_threshold(ac_gain, gain):
-        mu.pwarn(
-            "Couldn't set gain to: "
-            + str(gain)
-            + ". Actual gain: "
-            + str(ac_gain)
-            + " dB"
-        )
+        mu.pwarn(f"Couldn't set gain to: {gain}. Actual gain: {ac_gain} dB")
+
     ac_rate = rx_channel.set_rate(rate)
     if not passes_threshold(ac_rate, rate):
-        mu.pwarn(
-            "Couldn't set rate to: "
-            + str(rate)
-            + ". Actual rate: "
-            + str(ac_rate)
-            + " Sps"
-        )
+        mu.pwarn(f"Couldn't set rate to: {rate}. Actual rate: {ac_rate} Sps")
 
     sample_size = mu.get_sample_size()
 
@@ -134,7 +119,7 @@ def main():
                 break
 
             rx_channel.receive(buff, rx_md)
-            rx_md.has_time_spec = False # reset timespec so we dont schedule the next recv to be in the past
+            rx_md.has_time_spec = False # reset timespec so we don't schedule the next recv to be in the past
             f.write(mv_buff)
 
 if __name__ == "__main__":

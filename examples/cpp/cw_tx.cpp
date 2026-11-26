@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     po::store(po::parse_command_line(argc, argv, desc), vm);
 
     if (vm.count("help")) {
-        std::cout << desc << "\n";
+        std::cout << desc << std::endl;
         return EXIT_SUCCESS;
     }
 
@@ -88,17 +88,12 @@ int main(int argc, char **argv) {
     }
 
     int sample_size;
-    if (mantis::config::CPU_SAMPLE_FORMAT == "fc32") {
-        sample_size = 8;
-    } else if (mantis::config::CPU_SAMPLE_FORMAT ==
-               "fc64") {
-        // should also not be mantis api, consider compiling with diff library target for these
-        sample_size = 16;
-    } else {
-        mantis::utils::perror("Unknown sample formant");
+    try {
+        sample_size = mantis::utils::get_sample_size();
+    catch (mantis::runtime_error& e) {
+        mantis::utils::perror(e.what());
         return EXIT_FAILURE;
     }
-    (void) sample_size;
 
 
     char *tx_buff = (char *) malloc(TX_BUFF_SIZE * sizeof(char));
@@ -108,7 +103,13 @@ int main(int argc, char **argv) {
     }
 
     // gen samples
-    if (sample_size == 8) {
+    if (sample_size == 4) {
+        auto data_ptr = reinterpret_cast<std::complex<short> *>(tx_buff);
+        static std::complex<short> sample = {1, 0};
+        for (int i = 0; i < TX_BUFF_SIZE / sample_size; i++) {
+            data_ptr[i] = sample;
+        }
+    } else if (sample_size == 8) {
         auto data_ptr = reinterpret_cast<std::complex<float> *>(tx_buff);
         static std::complex<float> sample = {1, 0};
         for (int i = 0; i < TX_BUFF_SIZE / sample_size; i++) {

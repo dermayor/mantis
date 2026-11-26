@@ -1,10 +1,21 @@
 cmake-build*
 .idea/
+docs/latex
+docs/html
 build/
+cmake/MantisConfigVersion.cmake
 .vscode/
 include/mantis/version.h
-include/mantis/build_info.h
 .venv/
 .cache
 out/
 compile_commands.json
+pyproject.toml
+
+# graphify: machine-local state, not portable across checkouts
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/cost.json
+graphify-out/manifest.json
+graphify-out/.graphify_labels.json
+graphify-out/cache/

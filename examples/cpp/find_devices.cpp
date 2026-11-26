@@ -19,7 +19,7 @@ int main(int argc, char **argv) {
     po::store(po::parse_command_line(argc, argv, desc), vm);
 
     if (vm.count("help")) {
-        std::cout << desc << "\n";
+        std::cout << desc << std::endl;
         return EXIT_SUCCESS;
     }
 
@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
     static int i = 0;
     for (const auto &device_params: found_devices) {
         std::cout << "=================================\n";
-        std::cout << "Mantis Device " << std::to_string(i++) << "\n";
+        std::cout << "Mantis Device " << std::to_string(i++) << std::endl;
         std::cout << "=================================\n";
         std::cout << device_params << std::endl;
         std::cout << "\n\n";

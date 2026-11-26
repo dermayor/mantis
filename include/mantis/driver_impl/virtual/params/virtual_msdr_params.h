@@ -23,6 +23,9 @@ struct MANTIS_API virtual_msdr_params {
     int tx_channel_count = -1;  // Default TX channels
     int rx_channel_count = -1;  // Default RX channels
 
-    [[nodiscard]] static bool compare(const virtual_msdr_params &specific, const virtual_msdr_params& generic);
+    auto operator<=>(const virtual_msdr_params &) const = default;
+
+    [[nodiscard]] static bool compare(const virtual_msdr_params& specific,
+                                      const virtual_msdr_params& generic);
 };
 }  // namespace mantis::params

@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "mantis"
-version = "0.0.3"
+version = "@GIT_TAG_CLEAN@"
 authors = [{name = "Mayor Dermer"}]
 description = "Mantis Python bindings"
 requires-python = ">=3.12"

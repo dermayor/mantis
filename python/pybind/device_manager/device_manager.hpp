@@ -27,7 +27,7 @@ void bind_device_manager(py::module_& m) {
              "Returns (error_code, mrx_channel) for the requested SDR and channel.")
 
         // 4. Discovery
-        .def("find", &mantis::device_manager::find, py::arg("params"),
+        .def_static("find", &mantis::device_manager::find, py::arg("params"),
              "Returns a list of devices found on the machine.")
 
         .def("get_connected", &mantis::device_manager::get_connected,

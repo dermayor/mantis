@@ -3,14 +3,17 @@
 //
 
 #include "mantis/driver_impl/uhd/interface_impl/uhd_tx_channel.h"
+
 #include "mantis/driver_impl/uhd/utilities/uhd_utils.h"
 
-void mantis::driver_impl::uhd_i::uhd_tx_channel::send(const char *data, size_t sample_size, size_t num_samples,
-                                                      go::mtx_metadata &tx_metadata) {
-    uhd::tx_metadata_t uhd_tx_md = tx_metadata.convert_to_uhd_md_tx();
+void mantis::driver_impl::uhd_i::uhd_tx_channel::send(const char* data,
+                                                      size_t sample_size,
+                                                      size_t num_samples,
+                                                      go::mtx_metadata& tx_metadata) {
+    uhd::tx_metadata_t uhd_tx_md = tx_metadata.to_uhd_md_tx();
 
     // probably a flush
-    if (sample_size  == 0 || num_samples == 0) {
+    if (sample_size == 0 || num_samples == 0) {
         this->stream->send(data, num_samples, uhd_tx_md, tx_metadata.timeout);
         return;
     }
@@ -18,9 +21,12 @@ void mantis::driver_impl::uhd_i::uhd_tx_channel::send(const char *data, size_t s
     size_t samples_sent = 0;
     while (samples_sent < num_samples) {
         size_t offset = samples_sent * sample_size;
-        samples_sent += this->stream->send(data + offset, num_samples - samples_sent, uhd_tx_md, tx_metadata.timeout);
+        samples_sent += this->stream->send(data + offset,
+                                           num_samples - samples_sent,
+                                           uhd_tx_md,
+                                           tx_metadata.timeout);
     }
-     go::mtx_metadata::from_uhd_md_tx(tx_metadata, uhd_tx_md);
+    go::mtx_metadata::from_uhd_md_tx(tx_metadata, uhd_tx_md);
 }
 
 double mantis::driver_impl::uhd_i::uhd_tx_channel::set_rate(double rate) {
@@ -66,11 +72,13 @@ double mantis::driver_impl::uhd_i::uhd_tx_channel::get_gain() {
     return this->get_source()->get_tx_gain(this->get_channel_num());
 }
 
-std::pair<double, mantis::errors::error_code> mantis::driver_impl::uhd_i::uhd_tx_channel::get_power_ref() {
+std::pair<double, mantis::errors::error_code>
+mantis::driver_impl::uhd_i::uhd_tx_channel::get_power_ref() {
     if (!this->can_set_power_ref()) {
         return {0, errors::error_code::POWER_REF_UNAVAILABLE};
     }
-    return {this->get_source()->get_tx_power_reference(this->get_channel_num()), errors::error_code::SUCCESS};
+    return {this->get_source()->get_tx_power_reference(this->get_channel_num()),
+            errors::error_code::SUCCESS};
 }
 
 bool mantis::driver_impl::uhd_i::uhd_tx_channel::can_set_power_ref() {
@@ -79,11 +87,11 @@ bool mantis::driver_impl::uhd_i::uhd_tx_channel::can_set_power_ref() {
 
 std::vector<double> mantis::driver_impl::uhd_i::uhd_tx_channel::get_valid_sample_rates() {
     std::vector<uhd::range_t> uhd_range_rates = this->get_source()->get_tx_rates(
-            this->get_channel_num()); // unclear why the range_t is needed, using first value
+        this->get_channel_num());  // unclear why the range_t is needed, using first value
     std::vector<double> rates;
     rates.resize(uhd_range_rates.size());
 
-    for (const auto &range: uhd_range_rates) {
+    for (const auto& range : uhd_range_rates) {
         rates.emplace_back(range.start());
     }
 
@@ -91,7 +99,8 @@ std::vector<double> mantis::driver_impl::uhd_i::uhd_tx_channel::get_valid_sample
 }
 
 mantis::errors::error_code
-mantis::driver_impl::uhd_i::uhd_tx_channel::recv_async_message(go::async_mtx_metadata &message, double timeout) {
+mantis::driver_impl::uhd_i::uhd_tx_channel::recv_async_message(go::async_mtx_metadata& message,
+                                                               double timeout) {
     uhd::async_metadata_t uhd_md = go::async_mtx_metadata::from_async_mtx_md(message);
     if (!this->stream->recv_async_msg(uhd_md, timeout)) {
         return errors::error_code::TIMEOUT;

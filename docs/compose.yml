@@ -1,0 +1,8 @@
+services:
+  mantis-docs:
+    image: ${CI_REGISTRY_IMAGE}/docs:latest
+    build:
+      context: ..
+      dockerfile: docs/Dockerfile
+    ports:
+      - 8000:8000

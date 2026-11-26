@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
     po::store(po::parse_command_line(argc, argv, desc), vm);
 
     if (vm.count("help")) {
-        std::cout << desc << "\n";
+        std::cout << desc << std::endl;
         return EXIT_SUCCESS;
     }
 
@@ -105,17 +105,12 @@ int main(int argc, char **argv) {
     }
 
     int sample_size;
-    if (mantis::config::CPU_SAMPLE_FORMAT == "fc32") {
-        sample_size = 8;
-    } else if (mantis::config::CPU_SAMPLE_FORMAT ==
-               "fc64") {
-        // should also not be mantis api, consider compiling with diff library target for these
-        sample_size = 16;
-    } else {
+    try {
+        sample_size = mantis::utils::get_sample_size();
+    } catch (mantis::runtime_error& e) {
         mantis::utils::perror("Unknown sample formant");
         return EXIT_FAILURE;
     }
-    (void) sample_size;
 
     mantis::go::mtx_metadata tx_md{.start_of_burst = true, .end_of_burst = false};
 
@@ -135,7 +130,7 @@ int main(int argc, char **argv) {
         file.clear();
         file.seekg(0, std::ios::beg);
     }
-    std::cout << "\n";
+    std::cout << std::endl;
 
     free(tx_buff);
 

@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+
 import mantis
 from mantis import errors as me
 import argparse
@@ -16,7 +18,7 @@ def main():
 
     found_devices = d_manager.find(params)
 
-    if(len(found_devices) == 0):
+    if len(found_devices) == 0:
         print("No devices found")
         return
 

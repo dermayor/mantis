@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mantis Configuration",
+  "description": "Configuration file for the Mantis SDR driver abstraction library. Installed to /usr/local/share/mantis/mantis-config.json; the path may be overridden with the MANTIS_CONFIG_FILE environment variable.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {},
+    "ALLOW_VIRTUAL": {
+      "type": "boolean",
+      "description": "Allow the use of virtual mSDRs.",
+      "default": false
+    },
+    "FORCE_VIRTUAL": {
+      "type": "boolean",
+      "description": "Force the use of virtual mSDRs even when physical SDRs are attached.",
+      "default": false
+    },
+    "USE_CONFIG_MSDRS": {
+      "type": "boolean",
+      "description": "Allow the use of the mSDRs declared in the VIRTUAL_MSDRS section of this file.",
+      "default": false
+    },
+    "DEFAULT_VIRTUAL_TX_MODE": {
+      "$ref": "#/$defs/channelMode",
+      "description": "Default mode for virtual TX channels."
+    },
+    "DEFAULT_VIRTUAL_RX_MODE": {
+      "$ref": "#/$defs/channelMode",
+      "description": "Default mode for virtual RX channels."
+    },
+    "DEFAULT_VIRTUAL_HOST": {
+      "$ref": "#/$defs/host",
+      "description": "Default host used by virtual RX/TX socket channels, e.g. \"0.0.0.0\"."
+    },
+    "BASE_FILENAME": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Base filename for all default virtual RX/TX file channels. When no filename is supplied in the channel params, the resulting name is BASE_FILENAME_<rx|tx>_channel_<channel_num>_init_<sdr_init>FILE_EXTENSION."
+    },
+    "DEFAULT_VIRTUAL_PORT": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "description": "Base port for virtual RX/TX socket channels. Incremented by one after each use (channel 1 uses DEFAULT_VIRTUAL_PORT, channel 2 uses DEFAULT_VIRTUAL_PORT + 1, and so on)."
+    },
+    "FILE_EXTENSION": {
+      "type": "string",
+      "pattern": "^\\.[A-Za-z0-9_.-]+$",
+      "description": "File extension used for virtual file channels, including the leading dot, e.g. \".32fc\" or \".bin\".",
+      "examples": [".32fc", ".bin"]
+    },
+    "MONITOR_THREAD_SLEEP_TIME": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sleep time of the SDR healthcheck thread, in milliseconds."
+    },
+    "RECONNECTION_THREAD_SLEEP_TIME": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sleep time of the SDR reconnection thread, in milliseconds. Currently unused."
+    },
+    "CPU_SAMPLE_FORMAT": {
+      "type": "string",
+      "enum": ["fc32", "fc64", "sc16"],
+      "description": "Working (host-side) sample format: fc32 for complex float, fc64 for complex double, sc16 for complex short."
+    },
+    "OTW_SDR_FORMAT": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Over-the-wire data format, e.g. \"sc16\".",
+      "examples": ["sc16"]
+    },
+    "SOCKET_TYPE": {
+      "type": "integer",
+      "enum": [1, 2],
+      "description": "Socket type used by virtual socket channels: 1 for TCP, 2 for UDP."
+    },
+    "VIRTUAL_MSDRS": {
+      "type": "array",
+      "description": "Custom virtual SDRs created at device_manager startup. Only honored when USE_CONFIG_MSDRS is true.",
+      "items": { "$ref": "#/$defs/virtualMsdr" }
+    }
+  },
+  "$defs": {
+    "channelMode": {
+      "type": "string",
+      "enum": ["FILE", "SOCKET"],
+      "description": "Virtual channel mode. FILE always takes precedence: if both a file path and a network host are supplied, the channel operates in file mode."
+    },
+    "host": {
+      "type": "string",
+      "minLength": 1,
+      "format": "ipv4",
+      "examples": ["0.0.0.0", "127.0.0.1"]
+    },
+    "virtualMsdr": {
+      "type": "object",
+      "description": "Definition of a single custom virtual SDR.",
+      "additionalProperties": false,
+      "properties": {
+        "NAME": {
+          "type": "string",
+          "description": "Human-readable device name."
+        },
+        "TYPE": {
+          "type": "string",
+          "description": "Device type, e.g. \"b200\", \"x300\"."
+        },
+        "SERIAL": {
+          "type": "string",
+          "description": "Device serial number."
+        },
+        "PRODUCT": {
+          "type": "string",
+          "description": "Device product identifier."
+        },
+        "ADDR": {
+          "type": "string",
+          "description": "Device address (typically an IP address for networked devices)."
+        },
+        "MASTER_CLOCK_RATE": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Master clock rate in Hz."
+        },
+        "SEND_BUFF_SIZE": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Send buffer size in bytes."
+        },
+        "RECV_BUFF_SIZE": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Receive buffer size in bytes."
+        },
+        "CLOCK_SOURCE": {
+          "type": "string",
+          "description": "Clock source, e.g. \"internal\", \"external\", \"gpsdo\"."
+        },
+        "TIME_SOURCE": {
+          "type": "string",
+          "description": "Time source, e.g. \"internal\", \"external\", \"gpsdo\"."
+        },
+        "FPGA": {
+          "type": "string",
+          "description": "FPGA image identifier or path."
+        },
+        "TX_CHANNELS": {
+          "type": "array",
+          "description": "Transmit channels for this virtual SDR.",
+          "items": { "$ref": "#/$defs/channel" }
+        },
+        "RX_CHANNELS": {
+          "type": "array",
+          "description": "Receive channels for this virtual SDR. In FILE mode the referenced file must exist before the system starts up.",
+          "items": { "$ref": "#/$defs/channel" }
+        }
+      }
+    },
+    "channel": {
+      "type": "object",
+      "description": "A single virtual channel. Socket channels bind/connect at channel construction time.",
+      "additionalProperties": false,
+      "properties": {
+        "MODE": { "$ref": "#/$defs/channelMode" },
+        "FILENAME": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Full filename to use when the channel is in FILE mode."
+        },
+        "HOST": {
+          "$ref": "#/$defs/host",
+          "description": "Channel host when the channel is in SOCKET mode."
+        },
+        "PORT": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Channel port when the channel is in SOCKET mode."
+        }
+      },
+      "allOf": [
+        {
+          "$comment": "FILE mode has no use for HOST/PORT; they are ignored because FILE always overrides.",
+          "if": {
+            "properties": { "MODE": { "const": "FILE" } },
+            "required": ["MODE"]
+          },
+          "then": {
+            "required": ["FILENAME"]
+          }
+        }
+      ]
+    }
+  },
+  "examples": [
+    {
+      "ALLOW_VIRTUAL": true,
+      "FORCE_VIRTUAL": false,
+      "USE_CONFIG_MSDRS": true,
+      "DEFAULT_VIRTUAL_TX_MODE": "SOCKET",
+      "DEFAULT_VIRTUAL_RX_MODE": "FILE",
+      "DEFAULT_VIRTUAL_HOST": "0.0.0.0",
+      "BASE_FILENAME": "/tmp/mantis",
+      "DEFAULT_VIRTUAL_PORT": 52000,
+      "FILE_EXTENSION": ".32fc",
+      "MONITOR_THREAD_SLEEP_TIME": 1000,
+      "RECONNECTION_THREAD_SLEEP_TIME": 5000,
+      "CPU_SAMPLE_FORMAT": "fc32",
+      "OTW_SDR_FORMAT": "sc16",
+      "SOCKET_TYPE": 1,
+      "VIRTUAL_MSDRS": [
+        {
+          "NAME": "virtual_0",
+          "TYPE": "b200",
+          "SERIAL": "0000001",
+          "MASTER_CLOCK_RATE": 30720000,
+          "CLOCK_SOURCE": "internal",
+          "TIME_SOURCE": "internal",
+          "TX_CHANNELS": [
+            { "MODE": "SOCKET", "HOST": "127.0.0.1", "PORT": 52000 }
+          ],
+          "RX_CHANNELS": [
+            { "MODE": "FILE", "FILENAME": "/tmp/mantis_rx_0.32fc" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+
 import mantis
 from mantis import errors as me
 from mantis import utils as mu
@@ -81,44 +83,27 @@ def main():
     # init sdr
     err = d_manager.init(1, params)
     if err != me.error_code.SUCCESS:
-        mu.perror("Could not init relevant SDR: " + me.mantis_errno(err))
+        mu.perror(f"Could not init relevant SDR: {me.mantis_errno(err)}")
         return
 
     # acquire channel
     err, tx_channel = d_manager.get_tx_channel(params, channel_num)
     if err != me.error_code.SUCCESS:
-        mu.perror("Failed to acquire TX channel: " + me.mantis_errno(err))
+        mu.perror(f"Failed to acquire TX channel: {me.mantis_errno(err)}")
         return
 
     # configure channel
     ac_freq = tx_channel.set_freq(freq, lo)
     if not passes_threshold(ac_freq, freq):
-        mu.pwarn(
-            "Couldn't set freq to: "
-            + str(freq)
-            + ". Actual freq: "
-            + str(ac_freq)
-            + " Hz"
-        )
+        mu.pwarn(f"Couldn't set freq to: {freq}. Actual freq: {ac_freq} Hz")
 
     ac_gain = tx_channel.set_gain(gain)
     if not passes_threshold(ac_gain, gain):
-        mu.pwarn(
-            "Couldn't set gain to: "
-            + str(gain)
-            + ". Actual gain: "
-            + str(ac_gain)
-            + " dB"
-        )
+        mu.pwarn(f"Couldn't set gain to: {gain}. Actual gain: {ac_gain} dB")
+
     ac_rate = tx_channel.set_rate(rate)
     if not passes_threshold(ac_rate, rate):
-        mu.pwarn(
-            "Couldn't set rate to: "
-            + str(rate)
-            + ". Actual rate: "
-            + str(ac_rate)
-            + " Sps"
-        )
+        mu.pwarn(f"Couldn't set rate to: {rate}. Actual rate: {ac_rate} Sps")
 
     sample_size = mu.get_sample_size()
 
@@ -145,6 +130,7 @@ def main():
                     if not tx_channel.is_valid():
                         mu.perror("SDR healthcheck failed, channel is no longer valid. shutting down...")
                         return
+                    # TODO(SCORPION-678): find out whats busted about it
                     # tx_channel.send(buff[:bytes_read], tx_md) -- this is how it should be but rx virtual is a bit busted atm 
                     tx_channel.send(buff, tx_md)
                 f.seek(0)

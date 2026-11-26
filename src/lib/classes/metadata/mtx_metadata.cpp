@@ -6,7 +6,7 @@
 
 #ifdef __uhd
 
-uhd::tx_metadata_t mantis::go::mtx_metadata::convert_to_uhd_md_tx() {
+uhd::tx_metadata_t mantis::go::mtx_metadata::to_uhd_md_tx() const {
     uhd::tx_metadata_t md_tx;
     md_tx.start_of_burst = this->start_of_burst;
     md_tx.has_time_spec = this->has_time_spec;
@@ -19,7 +19,8 @@ uhd::tx_metadata_t mantis::go::mtx_metadata::convert_to_uhd_md_tx() {
 }
 
 
-void mantis::go::mtx_metadata::from_uhd_md_tx(mantis::go::mtx_metadata &params, uhd::tx_metadata_t md) {
+void mantis::go::mtx_metadata::from_uhd_md_tx(mantis::go::mtx_metadata& params,
+                                              uhd::tx_metadata_t md) {
     params.has_time_spec = md.has_time_spec;
     params.start_of_burst = md.start_of_burst;
     params.time_spec = {md.time_spec.get_full_secs(), md.time_spec.get_frac_secs()};

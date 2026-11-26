@@ -1,0 +1,36 @@
+Docs Coverage:
+  image: ubuntu:noble
+  stage: Code Analysis
+  rules:
+    - if: '$CI_MERGE_REQUEST_ID'
+      changes:
+        - examples/*
+        - src/**/*
+        - include/**/*
+        - .gitlab/ci/workflows/**/*
+        - .gitlab-ci.yml
+        - docs/Doxyfile
+        - docs/Doxyfile.coverage
+        - .gitlab/ci/workflows/docs_coverage.yml
+        - .gitlab/ci/scripts/docs_coverage.py
+      when: always
+    - when: never
+  before_script:
+    - apt-get update -qq
+    - apt-get install -qqy doxygen graphviz python3 git >/dev/null
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - |
+      if [ -n "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" ]; then
+        git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME";
+        BASE_REF="origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME";
+      elif [ "$CI_COMMIT_BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+        BASE_REF="HEAD~1"
+      else
+        BASE_REF="$CI_COMMIT_BEFORE_SHA";
+      fi
+  script:
+    - python3 .gitlab/ci/scripts/docs_coverage.py --compare-with $BASE_REF --junit-output docs-coverage-results.xml
+  artifacts:
+    reports:
+      junit: ./docs-coverage-results.xml
+    when: always

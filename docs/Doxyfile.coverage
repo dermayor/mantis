@@ -1,0 +1,35 @@
+# Coverage-measurement variant of the main Doxyfile.
+#
+# The deployed docs build (docs/Doxyfile) uses EXTRACT_ALL = YES so undocumented
+# entities still appear on the site — but doxygen silently disables
+# WARN_IF_UNDOCUMENTED while EXTRACT_ALL is on. This config re-runs the same
+# inputs with EXTRACT_ALL = NO and no output generation, purely to produce the
+# list of undocumented/incompletely-documented entities.
+#
+# WARN_NO_PARAMDOC is deliberately NO here, not the doxygen 1.9.8 default combination
+# some guides suggest. With WARN_NO_PARAMDOC = YES this config produced hundreds of
+# false positives on already-fully-documented functions (confirmed by hand across
+# free functions, overloaded static methods, templated overloads, and virtual
+# override chains — see docs/known-issues.md). WARN_NO_PARAMDOC = NO's own blind spot
+# (it misses @param gaps on genuinely unnamed parameters) is not a concern here: the
+# only unnamed parameters in the codebase (Flow::process_any, Flow::register_producer,
+# Aggregator::register_producer) were named and documented directly. Re-audit this
+# choice if new unnamed parameters are introduced.
+#
+# Usage (from the repo root):
+#   doxygen docs/Doxyfile.coverage
+#   wc -l docs/doxygen-warnings.log        # the coverage metric
+#
+# Or via the CMake target: cmake --build build --target docs-coverage
+
+@INCLUDE               = docs/Doxyfile
+
+EXTRACT_ALL            = NO
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = NO
+WARN_LOGFILE           = docs/doxygen-warnings.log

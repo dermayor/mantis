@@ -1,0 +1,65 @@
+.base_sonarqube:
+  rules:
+    - if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH == "master"'
+      changes:
+        - examples/*
+        - src/**/*
+        - include/**/*
+        - .gitlab/ci/workflows/**/*
+        - .gitlab-ci.yml
+        - CMakeLists.txt
+      when: always
+    - when: never
+  variables:
+    SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"  # Defines the location of the analysis task cache
+    GIT_DEPTH: "0"  # Tells git to fetch all the branches of the project, required by the analysis task
+    BUILD_WRAPPER_OUT_DIR: build_wrapper_output_directory # Directory where build-wrapper output will be placed
+    GIT_SSL_NO_VERIFY: "true"
+    SONAR_PROJECT_KEY: ""
+
+Get SonarQube Binaries:
+  stage: Preflight
+  extends:
+    - .base_sonarqube
+  script:
+    # Download sonar-scanner
+    - apt update && apt install -y --no-install-recommends unzip
+    - curl -ksSLo ./sonar-scanner.zip 'https://example.org/sonarqube/sonar-scanner-cli-6.2.0.4584-linux-x64.zip'
+    - unzip sonar-scanner.zip
+    - mv sonar-scanner-6.2.0.4584-linux-x64/ sonar-scanner
+    # Download build-wrapper
+    - curl -ksSLo ./build-wrapper-linux-x86.zip "https://example.org/static/cpp/build-wrapper-linux-x86.zip"
+    - unzip build-wrapper-linux-x86.zip
+    - mv build-wrapper-linux-x86 build-wrapper
+  artifacts:
+    paths:
+      - sonar-scanner/
+      - build-wrapper/
+
+Analyze Build With SonarQube:
+  image:
+    name: $CI_REGISTRY/teamkernelsgroup/mantis/base:latest
+    entrypoint: [""]
+  stage: SonarQube Vulnerability Report
+  extends:
+    - .base_sonarqube
+  needs:
+    - job: Get SonarQube Binaries
+      artifacts: true
+    - job: Mantis base image
+  before_script:
+    - mkdir "${BUILD_WRAPPER_OUT_DIR}"
+  script:
+    - apt update && apt install -y --no-install-recommends curl ca-certificates
+    - update-ca-certificates
+    - cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DMANTIS_BUILD_TESTS=ON
+    - build-wrapper/build-wrapper-linux-x86-64 --out-dir "${BUILD_WRAPPER_OUT_DIR}" cmake --build build --target all -- -j${NUM_PROCS}
+    - ctest --extra-verbose --test-dir build
+    - sonar-scanner/bin/sonar-scanner -X -Dsonar.host.url="${SONAR_HOST_URL}" -Dsonar.cfamily.compile-commands="${BUILD_WRAPPER_OUT_DIR}/compile_commands.json"
+  after_script:
+    - 'curl -u "${SONAR_TOKEN}:" "${SONAR_HOST_URL}/api/issues/gitlab_sast_export?projectKey=${SONAR_PROJECT_KEY}&branch=${CI_COMMIT_BRANCH}&pullRequest=${CI_MERGE_REQUEST_ID}" -o gl-sast-sonar-report.json'
+  variables:
+    NUM_PROCS: 7
+  artifacts:
+    reports:
+      sast: gl-sast-sonar-report.json

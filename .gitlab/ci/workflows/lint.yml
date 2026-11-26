@@ -1,0 +1,42 @@
+Lint:
+  image:
+    name: ${CI_REGISTRY}/teamkernelsgroup/mantis/base:latest
+    entrypoint: [""]
+  stage: Build
+  rules:
+    - if: '$CI_MERGE_REQUEST_ID'
+      changes:
+        - examples/*
+        - src/**/*
+        - include/**/*
+        - .gitlab/ci/workflows/**/*
+        - .gitlab-ci.yml
+        - CMakeLists.txt
+        - .clang-format
+        - .clang-tidy
+        - .gitlab/ci/workflows/lint.yml
+        - .gitlab/ci/scripts/lint.py
+      when: always
+    - when: never
+  before_script:
+    - cmake -B "$BUILD_DIR" -S . -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DMANTIS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+    - |
+      # Decide what to diff against
+      if [ -n "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" ]; then
+        git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME";
+        BASE_REF="origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME";
+      elif [ "$CI_COMMIT_BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+        BASE_REF="HEAD~1"
+      else
+        BASE_REF="$CI_COMMIT_BEFORE_SHA";
+      fi
+  script:
+    - python3 .gitlab/ci/scripts/lint.py --compare-with $BASE_REF -j ${NUM_PROCS} --junit-output lint-results.xml
+  variables:
+    CLANG_FORMAT_BIN: clang-format
+    CLANG_TIDY_BIN: clang-tidy
+    BUILD_DIR: build
+    NUM_PROCS: 6
+  artifacts:
+    reports:
+      junit: ./lint-results.xml

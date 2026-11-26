@@ -1,16 +1,10 @@
-//
-// Created by Jon Kler on 3/23/25.
-//
-
-#ifndef MANTIS_ERROR_CODES_H
-#define MANTIS_ERROR_CODES_H
-
+#pragma once
 #include <mantis/config.h>
+#include <map>
 #include <string>
 #include <unordered_map>
-#include <map>
 
-namespace mantis {
+    namespace mantis {
     /**
      * @brief class containing common mantis error functionality --  codes, errno, success checks
      */
@@ -42,7 +36,7 @@ namespace mantis {
             INSUFFICIENT_TX_CHANNELS,
             //! insufficient tx channels detected in msdr.
             INSUFFICIENT_RX_CHANNELS,
-            //!power ref unavailable (no cal data, not available, etc...)
+            //! power ref unavailable (no cal data, not available, etc...)
             POWER_REF_UNAVAILABLE,
             //! failed to connect to socket
             SOCKET_CONECTION_FAILURE,
@@ -62,14 +56,15 @@ namespace mantis {
             FAILED_TO_BIND,
             //! failed to get socket fd
             FAILED_TO_LISTEN,
+            //! failed rx mode conversion
+            FAILED_RX_MODE_CONVERSION,
+            //! could not init relevant time_sync
+            INVALID_TIME_SOURCE,
             //! Channel already issued and not returned
             CHANNEL_IN_USE,
             //! operation timed out
             TIMEOUT,
-            //! could not init relevant time_sync
-            INVALID_TIME_SOURCE,
         };
-
 
 
         //! get detailed error string for mantis error code
@@ -84,14 +79,11 @@ namespace mantis {
         //! returns true as long error code is NOT one of the template arguments
         template<error_code... NotAllowedCodes>
         [[maybe_unused]] static bool succeeded_as_long_as_not(error_code result) {
-            return ((result !=  NotAllowedCodes) && ...);
+            return ((result != NotAllowedCodes) && ...);
         }
 
     private:
-        static const std::unordered_map<mantis::errors::error_code, const std::string> get_error_map();
+        static const std::unordered_map<mantis::errors::error_code, const std::string>
+        get_error_map();
     };
-}
-
-
-
-#endif //MANTIS_ERROR_CODES_H
+}  // namespace mantis

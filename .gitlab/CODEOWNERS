@@ -1,0 +1,11 @@
+# Code Owners for the Mantis library
+[Mantis] @teamkernelsgroup
+.devops
+examples/
+include/
+src/
+
+# Code Owners for Mantis' CICD
+[CICD] @XenonIsAwesome
+.gitlab/ci/
+.gitlab-ci.yml
