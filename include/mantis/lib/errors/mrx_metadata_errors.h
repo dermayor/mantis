@@ -19,8 +19,9 @@ namespace mantis::metadata_errors {
         LATE = 0x2,
         //! Expected another stream command
         BROKEN_CHAIN = 0x4,
-        //! Internal buffer full and not being emptied fast enough
-        OVERFLOW = 0x8,
+        //! Internal buffer full and not being emptied fast enough.
+        //! Not just OVERFLOW, which is a macro in math.h on macOS
+        BUFFER_OVERFLOW = 0x8,
         //! Multi-channel alignment failed
         ALIGNMENT = 0xc,
         //! Packet could not be parsed

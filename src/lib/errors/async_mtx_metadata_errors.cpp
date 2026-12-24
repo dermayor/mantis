@@ -9,7 +9,7 @@ mantis::metadata_errors::get_mtx_metadata_err_code_map() {
 
     static const std::unordered_map<mantis::metadata_errors::async_mtx_metadata_error_codes, std::string> err_map = {
         {async_mtx_metadata_error_codes::BURST_ACK, "Burst Successfully transmitted"},
-        {async_mtx_metadata_error_codes::UNDERFLOW, "Underflow, Not receiving samples fast enough"},
+        {async_mtx_metadata_error_codes::BUFFER_UNDERFLOW, "Underflow, Not receiving samples fast enough"},
         {async_mtx_metadata_error_codes::SEQ_ERROR, "Packet loss between host and device"},
         {async_mtx_metadata_error_codes::LATE, "Packet was Late, expired timespec"},
         {async_mtx_metadata_error_codes::UNDERFLOW_IN_PACKET, "Underflow in packet"},

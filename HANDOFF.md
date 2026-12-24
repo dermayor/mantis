@@ -15,7 +15,8 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 ## What was and wasn't tested
 
 - Passing on Linux: 76 tests without UHD, 90 with UHD 4.6. Also clang, ASan/UBSan and TSan.
-- **Never run**: a real radio, a real Mac, and CI on GitHub (the workflows only exist locally).
+- Passing on an M1 Mac (macOS 27.2) without UHD: all 76 tests. UHD and `scripts/install_local.sh` weren't tried on it.
+- **Never run**: a real radio, and CI on GitHub (the workflows only exist locally).
 - The fake USRP only has the restrictions we found in the source of UHD. Passing on it doesn't prove that a radio works.
 - Without a test: releasing the GIL when taking channels in python, and the TUI waiting for all channels to finish sending.
 

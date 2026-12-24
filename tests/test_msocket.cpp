@@ -138,9 +138,13 @@ TEST_CASE("client survives server restart") {
     REQUIRE(server->recv(data, 8, 8, 1).first == ec::SUCCESS);
 
     server = std::make_unique<net::msocket>(params); // disconnects. must not kill us with a SIGPIPE
-    for (int i = 0; i < 5; i++) {
+    // tcp only notices once the reply to an earlier send arrives, which macOS doesn't do before send returns
+    for (int i = 0; i < 1000 && client.is_connected(); i++) {
         client.send(data, 8, 8, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    REQUIRE_FALSE(client.is_connected());
+    client.send(data, 8, 8, 0); // no one to connect to
     REQUIRE(server->bind() == ec::SUCCESS);
     CHECK(client.send(data, 8, 8, 1).first == ec::SUCCESS);
     CHECK(server->recv(data, 8, 8, 1).first == ec::SUCCESS);

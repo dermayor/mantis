@@ -114,7 +114,12 @@ git diff --no-index ../mantis/src src        # same for include, python, example
 - `MONITOR_THREAD_SLEEP_TIME` is read once at startup.
 - CLAUDE.md and GitHub Actions.
 - **macOS on Apple Silicon** support: sockets, UDP size limit, library paths, UHD from Homebrew, scripts, and a CI job.
-  Checked with clang and libc++ on Linux only. **Not built on a Mac yet.**
+  Builds on an M1 Mac (macOS 27.2) without UHD. **Not built with UHD on a Mac yet.**
+- **Renamed for macOS**, where math.h defines the old names as macros: `mrx_metadata_error_codes::OVERFLOW` is now
+  `BUFFER_OVERFLOW`, and `async_mtx_metadata_error_codes::UNDERFLOW` is now `BUFFER_UNDERFLOW`. C++ code using them has
+  to be updated. The values and the python names are the same.
+- The test "client survives server restart" waits until the client notices that the server is gone, instead of assuming that
+  5 sends are enough. On macOS they often weren't.
 - `scripts/install_local.sh`: installs from the local source, optionally after running the tests. [macOS part only simulated]
 
 ## Multi channel
