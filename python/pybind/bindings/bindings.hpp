@@ -112,4 +112,7 @@ void bind_api_bindings(py::module_& m) {
 
     m.def("get_connected", &mantis::get_connected, py::call_guard<py::gil_scoped_release>(),
           "Returns a list of params of devices currently being managed by mantis.");
+
+    m.def("get_dpdk_status", &mantis::get_dpdk_status, py::call_guard<py::gil_scoped_release>(),
+          "Returns whether DPDK is enabled and can be used. Doesn't start it.");
 }

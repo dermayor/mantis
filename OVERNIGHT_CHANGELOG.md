@@ -153,3 +153,32 @@ Removed `python/stubs/mantis/utils.pyi`, which was replaced by `detail/utils.pyi
 
 Added: a fake USRP (`tests/fake_uhd`), which CI runs the UHD driver, CLI and `multi_channel_check` on. Above, [T] on UHD code
 means that it was tested on this fake, and not on a radio.
+
+## DPDK
+
+On branch `dpdk-support`. [T] is on the fake USRP, [VM] on Ubuntu 24.04 in a virtual machine with an emulated Intel card,
+using Ubuntu's UHD 4.6 with DPDK 23.11. **Never used with a radio**, so receiving and sending samples over DPDK is untested.
+
+- `USE_DPDK` in the config (off by default), `use_dpdk` / `mgmt_addr` / `second_addr` for a single SDR. [T] [VM]
+- `-DMANTIS_DPDK=ON`. Such a build works as usual while DPDK is off, also with a UHD that doesn't support it. [T] [VM]
+- `uses_dpdk` in the params of SDRs, `get_dpdk_status()` and `mantis --dpdk_status`. [T] [VM]
+- `DPDK_UNAVAILABLE` if it was requested but can't be used, instead of silently using something else. [T]
+- `scripts/install_dpdk.sh`: swaps UHD, and back. [VM, container]
+- `scripts/configure_dpdk.sh`: sets up memory, network card and uhd.conf, and undoes it. [T, on a fake /sys] [VM]
+- `install_local.sh dpdk`. Also works while UHD is swapped, when `libuhd-dev` can't be installed. [container]
+- `mantis-tui`: DPDK page (F6). [T] [VM]
+
+Problems with UHD that were found on the way, and worked around:
+
+- `use_dpdk=0` turns DPDK on. It is left out when off.
+- UHD 4.6 fails if the computer doesn't tell the NUMA node of the card, like most desktops ("vector::_M_range_check").
+  `configure_dpdk.sh` sets it. Fixed in newer versions of UHD.
+- If other programs use all hugepages, searching never returns. Mantis checks before starting DPDK. [T] [VM]
+
+## Docker and TUI
+
+- `scripts/build_docker.sh`: builds an image with or without the TUI and UHD, and checks that it has what was asked for. The
+  Dockerfile now includes the TUI by default. CI uses the script instead of its own check.
+- CMake refuses `-DMANTIS_DPDK=ON` on macOS before anything else, instead of after looking for UHD. The hints of mantis and
+  the TUI no longer suggest that build option there. [T, by pretending to be macOS. Not on a Mac]
+- `mantis-tui`: the version is shown in bold white.

@@ -25,6 +25,18 @@ void bind_msdr_params(py::module_& m) {
     MSDR_SPECIFIC_PARAMS
 #undef PARAM
 
+    cl.def_readwrite("use_dpdk", &mantis::params::msdr_params::use_dpdk,
+                     "1 or 0 to use DPDK or not, empty to use USE_DPDK of the config. uses_dpdk is the result");
+
+    py::class_<mantis::dpdk_status>(m, "dpdk_status", "whether DPDK can be used, and what is missing if not")
+        .def_readonly("enabled", &mantis::dpdk_status::enabled, "USE_DPDK of the config")
+        .def_readonly("built", &mantis::dpdk_status::built, "mantis was built with DPDK")
+        .def_readonly("uhd_supported", &mantis::dpdk_status::uhd_supported, "the installed UHD was built with DPDK")
+        .def_readonly("hugepages_mb", &mantis::dpdk_status::hugepages_mb, "memory reserved for DPDK, in MiB")
+        .def_readonly("version", &mantis::dpdk_status::version, "version of DPDK, empty if not built with it")
+        .def_readonly("problem", &mantis::dpdk_status::problem, "what keeps DPDK from working, empty if nothing does")
+        .def("is_usable", &mantis::dpdk_status::is_usable);
+
     // virtual params
     py::class_<mantis::params::msocket_params>(m, "msocket_params", "socket params of virtual SDRs")
         .def(py::init<>())

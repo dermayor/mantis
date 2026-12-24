@@ -10,6 +10,8 @@
  *
  * No device is found unless MANTIS_FAKE_USRP is set to b200 (a b210) or x300. Real ones never are.
  *
+ * MANTIS_FAKE_DPDK makes UHD claim that it was built with DPDK. Nothing uses it.
+ *
  * It only knows the restrictions that we found in the source of UHD 4.6. Passing here doesn't mean that a real device
  * works.
  */
@@ -24,6 +26,8 @@
 
 namespace fake {
     class usrp;
+
+    extern uhd::device_addr_t last_find; //!< hint of the last uhd::device::find
 
     static constexpr size_t CHANNELS = 2; // in each direction
     using sample = std::complex<float>;
@@ -86,7 +90,9 @@ namespace fake {
             std::atomic<double> rate{1e6}, freq{0}, gain{0};
         };
 
-        usrp(const uhd::device_addr_t& address, bool _is_b200);
+        usrp(const uhd::device_addr_t& _address, bool _is_b200);
+
+        const uhd::device_addr_t address; //!< what the device was opened with
 
         //! the device that was last opened, nullptr if it was closed
         static std::shared_ptr<usrp> get();

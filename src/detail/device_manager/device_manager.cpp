@@ -11,6 +11,7 @@
 #ifdef M_UHD
 
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_device_finder.h"
+#include "mantis/detail/driver_impl/uhd/utilities/dpdk_utils.h"
 
 #endif
 
@@ -95,6 +96,13 @@ mantis::errors::error_code mantis::device_manager::init_internal(int num, std::v
         return errors::error_code::INVALID_ARGUMENT;
     }
 
+    try {
+        (void)params::parse_use_dpdk(msdr_params.use_dpdk);
+    } catch (const mantis::runtime_error& e) {
+        utils::perror(e.what());
+        return errors::error_code::INVALID_ARGUMENT;
+    }
+
     size_t needed_sdrs = num; // 0 for as many as there are
 
     if (config::FORCE_VIRTUAL && config::ALLOW_VIRTUAL) {
@@ -109,6 +117,14 @@ mantis::errors::error_code mantis::device_manager::init_internal(int num, std::v
 
     const size_t available = uhd_device_finder::get_num_connected_unused(msdr_params);
     const size_t uhd_sdrs = (num == 0) ? available : std::min(available, needed_sdrs);
+
+    // a radio that was asked for by its address isn't replaced by a virtual one
+    if (available == 0 && driver_impl::uhd_i::is_dpdk_search(msdr_params)) {
+        const auto status = driver_impl::uhd_i::get_dpdk_status();
+        utils::perror(status.is_usable() ? "No SDR found at " + msdr_params.addr + " using DPDK"
+                                         : "Can't use DPDK: " + status.problem);
+        return status.is_usable() ? errors::error_code::NO_SDRS_FOUND : errors::error_code::DPDK_UNAVAILABLE;
+    }
 
     // don't init some if we can't init all
     if (!config::ALLOW_VIRTUAL && uhd_sdrs < needed_sdrs) {

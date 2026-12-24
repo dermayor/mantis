@@ -26,12 +26,13 @@ flowchart TD
     force -- no --> uhd{built with UHD?}
     uhd -- no --> rest
     uhd -- yes --> count[count unused matching USRPs]
+    count -- "none, but asked for by<br/>address using DPDK" --> nodpdk[DPDK_UNAVAILABLE /<br/>NO_SDRS_FOUND]
     count --> enough{enough for num,<br/>or ALLOW_VIRTUAL?}
     enough -- no --> insuf[INSUFFICIENT_SDRS_FOUND]
     enough -- yes --> any{any found?}
     any -- no --> rest
     any -- yes --> uinit[uhd_device_finder::init<br/>validate + make per type]
-    uinit -- failed --> err[INVALID_MCR /<br/>SDR_INIT_FAILURE]
+    uinit -- failed --> err[INVALID_MCR / DPDK_UNAVAILABLE /<br/>SDR_INIT_FAILURE]
     uinit -- ok --> rest{SDRs still needed?}
     rest -- "num = 0" --> all{any SDR managed?}
     all -- yes --> ok[SUCCESS]
@@ -42,6 +43,27 @@ flowchart TD
     virt -- "all created" --> ok
     virt -- "exception" --> fail[SDR_INIT_FAILURE]
 ```
+
+## DPDK
+
+Only UHD uses DPDK. Mantis decides whether to ask for it (`dpdk_utils.h`), using the `use_dpdk=1` argument. The argument must
+be left out otherwise, as UHD only checks that it is there. Mantis itself only links `librte_eal`, for its version.
+
+```mermaid
+flowchart TD
+    s([open an SDR]) --> r{use_dpdk of the params,<br/>or USE_DPDK if unset}
+    r -- off --> n[normal networking / USB]
+    r -- on --> a{supported by<br/>this type of device?}
+    a -- no --> n
+    a -- yes --> u{built with it, UHD supports it,<br/>hugepages reserved and free?}
+    u -- no --> e[DPDK_UNAVAILABLE]
+    u -- yes --> d[use_dpdk=1]
+```
+
+While searching, `use_dpdk` is only given along with an address. Starting DPDK takes a while, hides devices that Linux can
+reach, and it can't discover any.
+
+`mantis-tui` doesn't change the system itself, it runs `configure_dpdk.sh` in the terminal.
 
 ## Virtual channel mode selection
 

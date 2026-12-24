@@ -6,6 +6,7 @@
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_rx_channel.h"
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_streams.h"
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_tx_channel.h"
+#include "mantis/detail/driver_impl/uhd/utilities/dpdk_utils.h"
 #include "mantis/detail/utilities/exceptions.h"
 #include "mantis/detail/utilities/general.h"
 #include <algorithm>
@@ -78,7 +79,15 @@ mantis::go::msdr::sptr mantis::driver_impl::uhd_i::make_msdr(const uhd::usrp::mu
 }
 
 uhd::usrp::multi_usrp::sptr mantis::driver_impl::uhd_i::init(uhd::device_addr_t address, params::msdr_params& params) {
-    uhd::device_addr_t final_make_address(address.to_string() + "," + params.get_config_args());
+    uhd::device_addr_t final_make_address(address.to_string());
+    const uhd::device_addr_t config_args(params.get_config_args());
+    for (const auto& key : config_args.keys()) {
+        final_make_address[key] = config_args[key]; // may already be in the address, i.e. mgmt_addr
+    }
+    if (params.uses_dpdk) { // leave it out otherwise, UHD enables DPDK for use_dpdk=0 as well
+        set_dpdk_started();
+        final_make_address["use_dpdk"] = "1";
+    }
     auto usrp = uhd::usrp::multi_usrp::make(final_make_address);
 
     if (!params.clock_source.empty()) {
@@ -88,7 +97,9 @@ uhd::usrp::multi_usrp::sptr mantis::driver_impl::uhd_i::init(uhd::device_addr_t 
         usrp->set_time_source(params.time_source);
     }
 
+    const bool uses_dpdk = params.uses_dpdk;
     params = mantis::params::msdr_params::from_uhd_device_addr(address, params);
+    params.uses_dpdk = uses_dpdk;
 
     return usrp;
 }

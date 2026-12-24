@@ -112,13 +112,30 @@ namespace mantis::tui {
         }
     } // namespace
 
-    std::vector<device> scan(virtual_mode mode) {
+    dpdk_status get_dpdk_status_safely() {
+        std::lock_guard guard(config_lock);
+        return mantis::get_dpdk_status();
+    }
+
+    std::vector<device> scan(virtual_mode mode, const std::string& radio_addr) {
         std::vector<device> devices;
         std::lock_guard guard(config_lock);
 
         if (mode != virtual_mode::VIRTUAL_ONLY) {
+            if (!radio_addr.empty()) {
+                params::msdr_params params;
+                params.addr = radio_addr;
+                for (auto& found : mantis::find(params)) {
+                    devices.push_back({.params = std::move(found)});
+                }
+            }
             for (auto& params : mantis::find({})) {
-                devices.push_back({.params = std::move(params)});
+                const bool known = std::ranges::any_of(devices, [&](const device& other) {
+                    return !params.serial.empty() && other.params.serial == params.serial;
+                });
+                if (!known) {
+                    devices.push_back({.params = std::move(params)});
+                }
             }
         }
         if (mode != virtual_mode::HARDWARE_ONLY) {

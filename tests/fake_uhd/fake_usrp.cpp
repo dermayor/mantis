@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <uhd/build_info.hpp>
 #include <uhd/device.hpp>
 
 namespace {
@@ -35,7 +36,12 @@ namespace {
 } // namespace
 
 // ------------------------------------------------------------ replacements for libuhd
+const std::string uhd::build_info::enabled_components() {
+    return std::string("LibUHD, USB, B200, X300, MPMD") + (std::getenv("MANTIS_FAKE_DPDK") != nullptr ? ", DPDK" : "");
+}
+
 uhd::device_addrs_t uhd::device::find(const device_addr_t& hint, device_filter_t) {
+    fake::last_find = hint;
     const std::string type = get_type();
     if (type.empty()) {
         return {};
@@ -44,6 +50,9 @@ uhd::device_addrs_t uhd::device::find(const device_addr_t& hint, device_filter_t
     address["type"] = type;
     address["product"] = type == "b200" ? "B210" : "X310";
     address["serial"] = "FAKE01";
+    if (type != "b200") {
+        address["addr"] = "192.168.40.2";
+    }
     for (const auto& key : hint.keys()) {
         if (address.has_key(key) && address[key] != hint[key]) {
             return {};
@@ -59,8 +68,10 @@ uhd::usrp::multi_usrp::sptr uhd::usrp::multi_usrp::make(const device_addr_t& add
 }
 
 // ------------------------------------------------------------ device
-fake::usrp::usrp(const uhd::device_addr_t& address, bool _is_b200)
-    : is_b200(_is_b200), master_clock_rate(address.cast<double>("master_clock_rate", 0)) {}
+uhd::device_addr_t fake::last_find;
+
+fake::usrp::usrp(const uhd::device_addr_t& _address, bool _is_b200)
+    : address(_address), is_b200(_is_b200), master_clock_rate(address.cast<double>("master_clock_rate", 0)) {}
 
 std::shared_ptr<fake::usrp> fake::usrp::get() { return last_usrp.lock(); }
 

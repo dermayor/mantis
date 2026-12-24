@@ -28,9 +28,13 @@ namespace mantis::tui {
 
     /**
      * @brief find everything that can be streamed with in the given mode. May take a few seconds
+     * @param radio_addr also look for a radio at this address, unless empty. The only way to find one using DPDK
      * @note virtual SDRs always come last, and are never returned when HARDWARE_ONLY
      */
-    std::vector<device> scan(virtual_mode mode);
+    std::vector<device> scan(virtual_mode mode, const std::string& radio_addr = "");
+
+    //! mantis::get_dpdk_status, but safe to call while the config changes. Waits for a running scan
+    dpdk_status get_dpdk_status_safely();
 
     //! config::apply, but safe to call during a scan
     void apply_config(const nlohmann::json& data);

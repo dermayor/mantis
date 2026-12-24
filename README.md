@@ -18,6 +18,7 @@ ctest --test-dir build --output-on-failure
 | COMPILE_EXAMPLES | OFF     | build the C++ examples                                  |
 | MANTIS_TESTS     | OFF     | build the tests (requires Catch2 3)                     |
 | MANTIS_TUI       | OFF     | build mantis-tui. Downloads FTXUI if it isn't installed |
+| MANTIS_DPDK      | OFF     | support DPDK, see [DPDK](#dpdk). Linux only             |
 | MANTIS_WERROR    | ON      | treat warnings as errors                                |
 | MANTIS_NATIVE    | ON      | optimize for the building machine. OFF when using pip   |
 
@@ -99,6 +100,18 @@ brew install catch2           # for -DMANTIS_TESTS=ON
 
 `scripts/install_local.sh` installs the source it is a part of instead of downloading it, on both Ubuntu and macOS. See
 `--help` for its options.
+
+### Docker
+
+`scripts/build_docker.sh [tui] [uhd] [--name IMAGE]` builds an image with mantis installed, and with only the parts that you
+ask for. Its containers start in bash:
+
+```bash
+scripts/build_docker.sh tui uhd --name mantest
+docker run --rm -it mantest
+```
+
+Without `--name` it is called `mantis:base`, `mantis:tui`, `mantis:uhd` or `mantis:uhd-tui`. `docker build .` includes both.
 
 ## Steps for adding support for another driver
 
@@ -203,6 +216,56 @@ receives unless `--tx` is passed.
   - If there is more than one channel in the same direction, channel_num is added to params.socket_params.port
 - Time is the system (unix) time. Scheduled sends/receives which are late print "L" but still go through
 
+## DPDK
+
+DPDK lets UHD use a network card directly instead of through Linux, for rates that are too much for normal networking. It
+works with networked USRPs (X3xx, X4xx, N3xx and E320), on Linux only: CMake refuses `-DMANTIS_DPDK=ON`
+on macOS. USB devices ignore it. It is always off by default, even if mantis was built with it.
+
+> Not tested with an actual radio yet. Up to there it was: UHD starts DPDK, takes over an (emulated) network card, and sends
+> through it.
+
+### Setup
+
+Only for Ubuntu and Debian. Elsewhere UHD has to be built from source, with DPDK installed.
+
+1. `scripts/install_local.sh dpdk` installs mantis with DPDK support (`-DMANTIS_DPDK=ON`).
+2. `scripts/install_dpdk.sh` replaces UHD by the version that supports DPDK, as Ubuntu's normal one doesn't. **Programs which
+   insist on the normal UHD get removed**, i.e. GNU Radio. It lists them first and only continues if you type `yes`.
+   `--undo` brings them back.
+3. `scripts/configure_dpdk.sh`, or F6 in mantis-tui, sets up a network card. See `--list` for the available ones:
+
+   ```bash
+   sudo scripts/configure_dpdk.sh --card enp1s0f0 --ip 192.168.40.1/24
+   ```
+
+   It shows what it will change and asks for a `yes`: memory which is reserved for DPDK (hugepages), the driver of the card,
+   and `uhd.conf`. **Linux can't use the card while it belongs to DPDK**, so cards that carry your internet or have
+   connections are refused. It has to be run again after a reboot. `--undo` undoes all of it.
+4. Set `USE_DPDK` to true in the [config](#config-file), or `use_dpdk=1` in the args of a single SDR.
+
+`mantis --dpdk_status` shows what is missing. Installed scripts are in `/usr/local/share/mantis`.
+
+### Using it
+
+```bash
+sudo MANTIS_CONFIG_FILE="$HOME/.config/mantis/mantis-config.json" mantis -r -a "addr=192.168.40.2;use_dpdk=1" -F samples
+```
+
+- DPDK usually has to run as root. Root has its own config files for both mantis and UHD
+- **Give the address of the radio** (`addr`), as UHD can't search for radios using DPDK. `second_addr` is for its second
+  port, and N3xx/X4xx/E320 also need `mgmt_addr`, the address of their normal network port
+- Without `addr`, networked radios are only found if Linux can still reach them
+- If DPDK is requested but can't be used the result is `DPDK_UNAVAILABLE`. Mantis never falls back to normal networking, or
+  to a virtual SDR
+- If no radio answers, UHD takes about half a minute to give up
+- Only one program can use DPDK at a time, and it can only be started once by each. After fixing its setup, restart the
+  program
+- `uses_dpdk` in `msdr_params` tells whether an SDR uses DPDK, and `get_dpdk_status()` whether it can be used. UHD doesn't
+  tell if a device really is using it, so `uses_dpdk` means that UHD was told to and accepted
+- Settings of DPDK itself (cores, MTU, buffers) belong in `uhd.conf`, see the
+  [UHD manual](https://files.ettus.com/manual/page_dpdk.html)
+
 ## Installed Binaries
 
 A full library install will install the "mantis" binary for your convenience.
@@ -214,7 +277,8 @@ Run ```mantis --help``` for more details.
 
 `mantis-tui` (built with `-DMANTIS_TUI=ON`) finds devices, streams from/to a file, and edits the config file.
 
-- F2 scan, F3 switch between hardware only / hardware + virtual / virtual only, F4 config, F5 start/stop, q quit
+- F2 scan, F3 switch between hardware only / hardware + virtual / virtual only, F4 config, F5 start/stop, F6 DPDK,
+  q quit
 - Macs may need fn to be held for the F keys
 - Tab or up/down move between fields. Enter on a file field opens a file browser
 - Numbers may have a k/M/G suffix, i.e. 2.4G
@@ -225,6 +289,8 @@ Run ```mantis --help``` for more details.
 - `mantis-tui --no-virtual` never uses virtual SDRs, whatever the config says
 - "Virtual file" is what the virtual SDR itself reads from (rx) or writes to (tx). Leave it empty to use the config
 - Virtual SDRs are slowed down to the sample rate
+- F6 shows what [DPDK](#dpdk) still needs, sets up a network card for it, and turns it on or off. Enter the address of the
+  radio there, otherwise it can't be found. Devices which use DPDK are marked
 
 ## Examples
 
@@ -257,6 +323,8 @@ Installing does not overwrite an existing config file
   double
 - OTW_SDR_FORMAT (str): defines the over the wire data format, i.e. "sc16"
 - SOCKET_TYPE (int, 1 or 2): defines the socket type. 1 for TCP, 2 for UDP
+- USE_DPDK (bool, false by default): use [DPDK](#dpdk) for USRPs that support it. `use_dpdk` in the params of an SDR takes
+  precedence
 - VIRTUAL_MSDRS (list of jsons): declare custom virtual sdrs. These will be created at device_manager startup. more
   details below
 
@@ -276,6 +344,8 @@ each sdr json may contain:
 - CLOCK_SOURCE
 - TIME_SOURCE
 - FPGA
+- MGMT_ADDR
+- SECOND_ADDR
 
 - 2 arrays of channels
   - TX_CHANNELS

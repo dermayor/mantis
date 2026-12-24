@@ -1,5 +1,6 @@
 """runs mantis-tui in a pseudo terminal. usage: test_tui_smoke.py <path to mantis-tui>"""
 import fcntl
+import json
 import os
 import pty
 import select
@@ -11,6 +12,7 @@ import termios
 import time
 
 F5 = b"\x1b[15~"
+F6 = b"\x1b[17~"
 DOWN = b"\x1b[B"
 RIGHT = b"\x1b[C"
 
@@ -72,6 +74,16 @@ with tempfile.TemporaryDirectory() as tmp:
     tui.quit()
     with open(os.path.join(tmp, "out"), "rb") as file:
         assert file.read() == samples
+
+    tui = Tui(tmp)
+    tui.expect("NO RADIO IN USE")
+    tui.send(F6)
+    tui.expect("Mantis built with DPDK")
+    tui.send(b" ", DOWN, DOWN, b"\r")  # turn it on, and save
+    tui.expect("Mantis built with DPDK")
+    tui.quit()
+    with open(os.path.join(tmp, "config.json")) as config:
+        assert json.load(config)["USE_DPDK"] is True
 
     tui = Tui(tmp, "--no-virtual")
     tui.expect("HARDWARE ONLY (locked)")

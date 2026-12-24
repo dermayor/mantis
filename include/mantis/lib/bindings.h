@@ -2,6 +2,7 @@
 
 #include <mantis/config.h>
 #include <mantis/lib/classes/mpipe/mpipe.h>
+#include <mantis/lib/classes/msdr/dpdk_status.h>
 #include <mantis/lib/classes/msdr/msdr.h>
 #include <mantis/lib/classes/msdr/msdr_params.h>
 #include <mantis/lib/errors/error_codes.h>
@@ -23,6 +24,7 @@ namespace mantis {
      * @return error_code::INSUFFICIENT_SDRS_FOUND / NO_SDRS_FOUND if there aren't enough available SDRs
      * @return error_code::INVALID_MCR if the master clock rate isn't supported by the SDR
      * @return error_code::SDR_INIT_FAILURE if the SDR was found but could not be initialized
+     * @return error_code::DPDK_UNAVAILABLE if the SDR should use DPDK but it isn't usable, see get_dpdk_status
      */
     mantis::errors::error_code MANTIS_API init(int num, params::msdr_params msdr_params);
 
@@ -126,5 +128,10 @@ namespace mantis {
      * @brief return vector of params of devices being managed by mantis
      */
     std::vector<params::msdr_params> MANTIS_API get_connected();
+
+    /**
+     * @brief find out whether DPDK is enabled and can be used, and what is missing if not. Doesn't start DPDK
+     */
+    dpdk_status MANTIS_API get_dpdk_status();
 
 } // namespace mantis

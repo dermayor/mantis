@@ -1,6 +1,7 @@
 #include "mantis/lib/classes/msdr/msdr_params.h"
 #include <algorithm>
 #include <charconv>
+#include <mantis/detail/utilities/exceptions.h>
 #include <mantis/detail/utilities/prints.h>
 #include <ostream>
 #include <vector>
@@ -16,6 +17,19 @@ static constexpr int MAX_VIRTUAL_CHANNELS = 1024;
 #define INVALIDATE_IF_UNEQUAL_ALLOW_NULL(flag, param)                                                                  \
     if (specific.param != generic.param && !specific.param.empty())                                                    \
         flag = false;
+
+std::optional<bool> mantis::params::parse_use_dpdk(const std::string& value) {
+    if (value.empty()) {
+        return std::nullopt;
+    }
+    if (value == "1" || value == "true") {
+        return true;
+    }
+    if (value == "0" || value == "false") {
+        return false;
+    }
+    throw mantis::runtime_error("use_dpdk must be 0, 1, true or false, not " + value);
+}
 
 std::string mantis::params::msdr_params::get_find_args() const {
     std::string args;
@@ -116,7 +130,10 @@ mantis::errors::error_code mantis::params::msdr_params::from_str(const std::stri
 #undef PARAM
 
         bool valid = true;
-        if (name == "filename") {
+        if (name == "use_dpdk") {
+            valid = val == "0" || val == "1" || val == "true" || val == "false";
+            parsed.use_dpdk = val;
+        } else if (name == "filename") {
             parsed.filename = val;
         } else if (name == "host") {
             parsed.socket_params.host = val;
@@ -155,6 +172,7 @@ mantis::params::msdr_params mantis::params::msdr_params::from_uhd_device_addr(uh
 #define PARAM(param, default_val) updated.param = original.param;
     MSDR_CONFIG_PARAMS
 #undef PARAM
+    updated.use_dpdk = original.use_dpdk;
 
     return updated;
 }
@@ -171,6 +189,7 @@ namespace mantis::params {
 #define PARAM(param, default_val) stream << "\t" << #param << ": " << params.param << "\n";
         MSDR_CONFIG_PARAMS
 #undef PARAM
+        stream << "\tuses_dpdk: " << (params.uses_dpdk ? "yes" : "no") << "\n";
         return stream;
     }
 } // namespace mantis::params

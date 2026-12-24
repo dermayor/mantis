@@ -3,7 +3,7 @@ import collections.abc
 import typing
 from . import metadata_errors
 from . import detail
-__all__: list[str] = ['async_mtx_metadata', 'channel_usage', 'detail', 'errors', 'find', 'get_channel_usage', 'get_connected', 'get_rx_channel', 'get_tx_channel', 'init', 'init_all', 'metadata_errors', 'mpipe', 'mrx_channel', 'mrx_metadata', 'msdr_params', 'msocket_params', 'mtx_channel', 'mtx_metadata', 'open_pipe', 'pipe_init_params', 'release', 'sdr_usage', 'time_tag']
+__all__: list[str] = ['async_mtx_metadata', 'channel_usage', 'detail', 'dpdk_status', 'errors', 'find', 'get_channel_usage', 'get_connected', 'get_dpdk_status', 'get_rx_channel', 'get_tx_channel', 'init', 'init_all', 'metadata_errors', 'mpipe', 'mrx_channel', 'mrx_metadata', 'msdr_params', 'msocket_params', 'mtx_channel', 'mtx_metadata', 'open_pipe', 'pipe_init_params', 'release', 'sdr_usage', 'time_tag']
 class time_tag:
     """
     Mantis time_tag class. class is split into full seconds and fractional for increased accuracy
@@ -119,9 +119,12 @@ class errors:
           STREAM_FAILURE
         
           ALREADY_STREAMING
+        
+          DPDK_UNAVAILABLE
         """
         ALREADY_STREAMING: typing.ClassVar[errors.error_code]
         CHANNEL_IN_USE: typing.ClassVar[errors.error_code]
+        DPDK_UNAVAILABLE: typing.ClassVar[errors.error_code]
         FAILED_TO_ACCEPT_CLIENT: typing.ClassVar[errors.error_code]
         FAILED_TO_BIND: typing.ClassVar[errors.error_code]
         FAILED_TO_GET_SOCKET_FD: typing.ClassVar[errors.error_code]
@@ -199,14 +202,17 @@ class msdr_params:
     fpga: str
     is_gpio_capable: bool
     master_clock_rate: str
+    mgmt_addr: str
     name: str
     product: str
     recv_buff_size: str
+    second_addr: str
     send_buff_size: str
     serial: str
     socket_params: msocket_params
     time_source: str
     type: str
+    uses_dpdk: bool
     @staticmethod
     def compare(specific: msdr_params, generic: msdr_params) -> bool:
         ...
@@ -254,6 +260,50 @@ class msdr_params:
     @tx_channel_num.setter
     def tx_channel_num(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
+    @property
+    def use_dpdk(self) -> str:
+        """
+        1 or 0 to use DPDK or not, empty to use USE_DPDK of the config. uses_dpdk is the result
+        """
+    @use_dpdk.setter
+    def use_dpdk(self, arg0: str) -> None:
+        ...
+class dpdk_status:
+    """
+    whether DPDK can be used, and what is missing if not
+    """
+    def is_usable(self) -> bool:
+        ...
+    @property
+    def built(self) -> bool:
+        """
+        mantis was built with DPDK
+        """
+    @property
+    def enabled(self) -> bool:
+        """
+        USE_DPDK of the config
+        """
+    @property
+    def hugepages_mb(self) -> int:
+        """
+        memory reserved for DPDK, in MiB
+        """
+    @property
+    def problem(self) -> str:
+        """
+        what keeps DPDK from working, empty if nothing does
+        """
+    @property
+    def uhd_supported(self) -> bool:
+        """
+        the installed UHD was built with DPDK
+        """
+    @property
+    def version(self) -> str:
+        """
+        version of DPDK, empty if not built with it
+        """
 class msocket_params:
     """
     socket params of virtual SDRs
@@ -626,6 +676,10 @@ def get_channel_usage(msdr_params: msdr_params) -> tuple[errors.error_code, sdr_
 def get_connected() -> list[msdr_params]:
     """
     Returns a list of params of devices currently being managed by mantis.
+    """
+def get_dpdk_status() -> dpdk_status:
+    """
+    Returns whether DPDK is enabled and can be used. Doesn't start it.
     """
 def get_rx_channel(msdr_params: msdr_params, channel_num: typing.SupportsInt | typing.SupportsIndex) -> tuple[errors.error_code, mrx_channel]:
     """

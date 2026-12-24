@@ -35,7 +35,8 @@ const std::unordered_map<mantis::errors::error_code, const std::string>& mantis:
         {error_code::SHARED_LO_IN_USE, "Channel shares an LO with one that is in use, use a pipe for both"},
         {error_code::UNSUPPORTED_CHANNEL_LAYOUT, "SDR can't stream these channels along with those in use"},
         {error_code::STREAM_FAILURE, "Failed to create stream"},
-        {error_code::ALREADY_STREAMING, "Already streaming"}};
+        {error_code::ALREADY_STREAMING, "Already streaming"},
+        {error_code::DPDK_UNAVAILABLE, "DPDK was requested but can't be used"}};
     return error_code_map;
 }
 

@@ -2,6 +2,7 @@
 
 #include <iosfwd>
 #include <mantis/config.h>
+#include <optional>
 #include <string>
 
 #ifdef M_UHD
@@ -31,15 +32,25 @@ static constexpr const char* default_str_param = "";
     PARAM(send_buff_size, default_sdr_buff_size)                                                                       \
     PARAM(recv_buff_size, default_sdr_buff_size)                                                                       \
     PARAM(clock_source, "internal")                                                                                    \
-    PARAM(time_source, "internal")
+    PARAM(time_source, "internal")                                                                                     \
+    PARAM(mgmt_addr, default_str_param)                                                                                \
+    PARAM(second_addr, default_str_param)
 
 #define MSDR_SPECIFIC_PARAMS                                                                                           \
     PARAM(tx_channel_num, size_t, 0)                                                                                   \
     PARAM(rx_channel_num, size_t, 0)                                                                                   \
     PARAM(is_gpio_capable, bool, 0)                                                                                    \
-    PARAM(gpio_pin_num, size_t, 0)
+    PARAM(gpio_pin_num, size_t, 0)                                                                                     \
+    PARAM(uses_dpdk, bool, false)
 
 namespace mantis::params {
+    /**
+     * @brief parse msdr_params::use_dpdk
+     * @return nullopt if value is empty, which means to use USE_DPDK of the config
+     * @throw mantis::runtime_error if value isn't one of 0, 1, true and false
+     */
+    MANTIS_API std::optional<bool> parse_use_dpdk(const std::string& value);
+
     /**
      * @brief msdr_params is a struct that contains all the parameters needed to
      * find, init and configure an SDR.
@@ -57,6 +68,14 @@ namespace mantis::params {
 #define PARAM(param, type, default_val) type param{default_val};
         MSDR_SPECIFIC_PARAMS
 #undef PARAM
+
+        /**
+         * @brief use DPDK for this SDR: 1 or true, 0 or false, or empty to use USE_DPDK of the config. Ignored by SDRs
+         * that don't support it.
+         * @note uses_dpdk tells whether it actually is used. For the results of find, whether it would be. This one
+         * isn't part of get_config_args(), as UHD would enable DPDK even for use_dpdk=0, nor of compare()
+         */
+        std::string use_dpdk;
 
         /**
          * @brief returns a string representation of the MSDR_SEARCH_PARAMS that

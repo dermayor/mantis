@@ -1,3 +1,4 @@
+#include "../tui/dpdk.h"
 #include "../tui/settings.h"
 #include "../tui/stream.h"
 #include "test_utils.h"
@@ -192,6 +193,31 @@ TEST_CASE("tui settings") {
     write_file(path, "{broken");
     CHECK_THROWS_AS(save_settings(values, path), mantis::runtime_error); // don't destroy it
     CHECK(read_file(path) == "{broken");
+}
+
+TEST_CASE("tui dpdk") {
+    const auto cards = parse_cards("0000:01:00.0\tenp1s0\tixgbe\tfree\tcan be used\n"
+                                   "0000:02:00.0\t\tvfio-pci\tready\tused by DPDK\nsome error\n");
+    REQUIRE(cards.size() == 2);
+    CHECK(cards[0].interface == "enp1s0");
+    CHECK(cards[1].interface.empty());
+    CHECK(cards[1].state == "ready");
+
+    // whatever is typed in the ui must reach the script as is, instead of being run
+    temp_dir dir;
+    write_file(dir / "a script.sh", "printf '%s|' \"$@\"; echo problem >&2");
+    const std::string evil = "1.2.3.4'; touch " + (dir / "evil") + " #$(touch " + (dir / "evil") + ")";
+    auto command = make_command(dir / "a script.sh", {"--ip", evil});
+    if (command.starts_with("sudo ")) {
+        command.erase(0, 5);
+    }
+    REQUIRE(std::system(("{ " + command + "; } > " + (dir / "out")).c_str()) == 0);
+    CHECK(read_file(dir / "out") == "--ip|" + evil + "|problem\n");
+    CHECK_FALSE(std::filesystem::exists(dir / "evil"));
+#ifdef __linux__
+    CHECK(find_script("configure_dpdk.sh").has_value());
+#endif
+    CHECK_FALSE(find_script("missing.sh").has_value());
 }
 
 TEST_CASE("tui channels") {

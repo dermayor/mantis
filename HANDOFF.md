@@ -11,10 +11,14 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
   started from those changes, so they are also in here.
 - Done: bug fixes, docs and diagrams, CI, `mantis-tui`, macOS (Apple Silicon) port, `scripts/install_local.sh`, multi channel
   pipes, and a fake USRP for tests.
+- DPDK support is on the local branch `dpdk-support`, on top of `overnight-review`. See the end of
+  `OVERNIGHT_CHANGELOG.md`.
 
 ## What was and wasn't tested
 
-- Passing on Linux: 76 tests without UHD, 90 with UHD 4.6. Also clang, ASan/UBSan and TSan.
+- Passing on Linux: 79 tests without UHD, 103 with UHD 4.6, 105 with DPDK as well. Also clang, ASan/UBSan and TSan. ASan needs
+  `ASAN_OPTIONS=verify_asan_link_order=0` for `uhd_binaries`, as the test preloads the fake USRP.
+- DPDK was run in a virtual machine up to where a radio would have to answer.
 - **Never run**: a real radio, a real Mac, and CI on GitHub (the workflows only exist locally).
 - The fake USRP only has the restrictions we found in the source of UHD. Passing on it doesn't prove that a radio works.
 - Without a test: releasing the GIL when taking channels in python, and the TUI waiting for all channels to finish sending.
@@ -35,8 +39,12 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 2. Try `scripts/install_local.sh` on the Mac. The guide is in the README.
 3. With a radio: `multi_channel_check` (needs `-DCOMPILE_EXAMPLES=ON`). It only receives, unless given `--tx`, which sends
    zeros. To look out for on a B210: whether opening another channel disturbs one that is streaming.
-4. Later: pipes across several SDRs, and the mantis socket. For the socket, starting with information only was suggested,
+4. DPDK with a networked USRP and a 10 GbE card: whether it streams, and whether `uses_dpdk` can be trusted.
+5. Later: pipes across several SDRs, and the mantis socket. For the socket, starting with information only was suggested,
    but nothing was decided.
+
+Found while adding DPDK, and left: UHD calls the X410/X440 `x4xx`, but `uhd_device_finder::builders` only has `x400`. They are
+opened as an unknown device, with a single tx and rx channel. The fix has to consider the master clock rates of the X440.
 
 Known and left, as they need a radio: a one-shot receive that times out leaves its stream command pending, and `one_packet`
 leaves the rest of the samples behind.

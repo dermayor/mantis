@@ -48,6 +48,7 @@ struct options {
     bool version{};
     bool repeat{};
     bool drivers_list{};
+    bool dpdk_status{};
 };
 
 static void warn_if_different(const std::string& name, double requested, double actual, const std::string& unit) {
@@ -226,6 +227,18 @@ static int run_rx(const mantis::params::msdr_params& params, const options& opts
     return EXIT_SUCCESS;
 }
 
+//! what is needed for DPDK, and which part of it is missing
+static int print_dpdk_status() {
+    const auto status = mantis::get_dpdk_status();
+    const auto yes_no = [](bool value) { return value ? "yes" : "no"; };
+    std::cout << "Enabled (USE_DPDK): " << yes_no(status.enabled) << "\n"
+              << "Mantis built with DPDK: " << (status.built ? status.version : "no") << "\n"
+              << "UHD built with DPDK: " << yes_no(status.uhd_supported) << "\n"
+              << "Hugepages: " << status.hugepages_mb << " MiB\n"
+              << "Usable: " << (status.is_usable() ? "yes" : "no, " + status.problem) << std::endl;
+    return EXIT_SUCCESS;
+}
+
 static int run_find(const mantis::params::msdr_params& params) {
     const auto found_devices = mantis::find(params);
     if (found_devices.empty()) {
@@ -260,6 +273,7 @@ static int run(int argc, char** argv) {
     add("tx_from_file,t", po::bool_switch(&opts.tx_from_file), "transmit from file");
     add("rx_to_file,r", po::bool_switch(&opts.rx_to_file), "receive to file");
     add("cw,w", po::bool_switch(&opts.cw), "transmit a continuous wave");
+    add("dpdk_status", po::bool_switch(&opts.dpdk_status), "show whether DPDK can be used, and what is missing");
     add("drivers_list,d", po::bool_switch(&opts.drivers_list), "list available drivers with current build");
 
     // args
@@ -304,6 +318,10 @@ static int run(int argc, char** argv) {
     if (opts.drivers_list) {
         std::cout << (std::string(MANTIS_ACTIVE_DRIVERS).empty() ? "Virtual Only" : MANTIS_ACTIVE_DRIVERS) << std::endl;
         return EXIT_SUCCESS;
+    }
+
+    if (opts.dpdk_status) {
+        return print_dpdk_status();
     }
 
     if (vm.count("lo")) {

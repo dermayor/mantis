@@ -8,6 +8,7 @@
 #include "mantis/detail/driver_impl/uhd/supported_device_types/x300.h"
 #include "mantis/detail/driver_impl/uhd/supported_device_types/x400.h"
 
+#include "mantis/detail/driver_impl/uhd/utilities/dpdk_utils.h"
 #include "mantis/detail/utilities/prints.h"
 
 #include <uhd/usrp/multi_usrp.hpp>
@@ -25,7 +26,19 @@ std::unordered_map<std::string, std::weak_ptr<mantis::go::msdr>>
 
 std::vector<uhd::device_addr_t>
 mantis::driver_impl::uhd_i::uhd_device_finder::find_unused_addresses(const params::msdr_params& params) {
-    auto addresses = uhd::device::find(uhd::device_addr_t(params.get_find_args()));
+    uhd::device_addr_t hint(params.get_find_args());
+    if (!params.mgmt_addr.empty()) {
+        hint["mgmt_addr"] = params.mgmt_addr;
+    }
+    // if it can't be used, look for the device as usual. init() reports the problem
+    if (is_dpdk_search(params) && get_dpdk_status().is_usable()) {
+        set_dpdk_started();
+        hint["use_dpdk"] = "1";
+        if (!params.second_addr.empty()) {
+            hint["second_addr"] = params.second_addr;
+        }
+    }
+    auto addresses = uhd::device::find(hint);
     std::erase_if(addresses, [](const auto& address) {
         const auto it = initialized_devices.find(address.to_string());
         return it != initialized_devices.end() && !it->second.expired();
@@ -62,6 +75,15 @@ mantis::driver_impl::uhd_i::uhd_device_finder::init(unsigned int required_num,
 
         params::msdr_params device_params = params::msdr_params::from_uhd_device_addr(address, params);
 
+        device_params.uses_dpdk = is_dpdk_requested(params) && supports_dpdk(address);
+        if (device_params.uses_dpdk) {
+            if (const auto status = get_dpdk_status(); !status.is_usable()) {
+                utils::perror("Can't use DPDK: " + status.problem);
+                last_error = errors::error_code::DPDK_UNAVAILABLE;
+                continue;
+            }
+        }
+
         try {
             const auto [err, sdr_ptr] = build_func(address, device_params);
             if (sdr_ptr != nullptr) {
@@ -94,6 +116,7 @@ mantis::driver_impl::uhd_i::uhd_device_finder::find_unused(const params::msdr_pa
     std::vector<params::msdr_params> found;
     for (const auto& address : find_unused_addresses(params)) {
         found.emplace_back(params::msdr_params::from_uhd_device_addr(address, params));
+        found.back().uses_dpdk = is_dpdk_requested(params) && supports_dpdk(address);
     }
     return found;
 }

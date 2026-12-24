@@ -29,6 +29,10 @@ jobs:
           - name: uhd
             packages: libuhd-dev
             drivers: uhd
+          - name: uhd with dpdk
+            packages: libuhd-dev libdpdk-dev pkg-config
+            drivers: uhd
+            flags: -DMANTIS_DPDK=ON
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
@@ -40,7 +44,7 @@ jobs:
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE=/usr/bin/python3 \
-            -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+            -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON ${{ matrix.flags }}
           cmake --build build -j "$(nproc)"
       - name: Check drivers # cmake silently skips UHD if it isn't found
         run: test "$(./build/mantis --drivers_list)" = "${{ matrix.drivers }}"
@@ -124,7 +128,5 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: docker build . -t "mantis:$GITHUB_SHA"
-      - name: Check drivers
-        run: test "$(docker run --rm --entrypoint mantis "mantis:$GITHUB_SHA" --drivers_list)" = uhd
+      - name: Build # also checks what is in it
+        run: ./scripts/build_docker.sh tui uhd --name "mantis:$GITHUB_SHA"

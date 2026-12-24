@@ -81,6 +81,8 @@ namespace mantis {
             STREAM_FAILURE,
             //! continuous receive was already started
             ALREADY_STREAMING,
+            //! DPDK was requested but can't be used, see get_dpdk_status()
+            DPDK_UNAVAILABLE,
         };
 
         //! get detailed error string for mantis error code

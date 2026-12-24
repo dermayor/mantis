@@ -11,6 +11,12 @@ option(PYTHON "Build the python bindings" OFF)
 option(COMPILE_EXAMPLES "Build the C++ examples" OFF)
 option(MANTIS_TESTS "Build the tests, requires Catch2 3" OFF)
 option(MANTIS_TUI "Build the terminal ui (mantis-tui), downloads FTXUI if it isn't installed" OFF)
+option(MANTIS_DPDK "Link DPDK, so that USRPs can use it. Linux only, still has to be enabled by the config" OFF)
+# before anything else, so that it isn't hidden by another error like a missing UHD
+if(MANTIS_DPDK AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "MANTIS_DPDK can't be used on ${CMAKE_SYSTEM_NAME}, UHD only supports DPDK on Linux. "
+                      "Remove -DMANTIS_DPDK=ON")
+endif()
 option(MANTIS_WERROR "Treat warnings as errors" ON)
 # a wheel may be used on a different machine than the one that built it
 if(DEFINED SKBUILD)
@@ -130,6 +136,26 @@ else()
   message("Compiling without UHD support")
 endif()
 
+# dpdk. It is UHD that uses it, mantis only needs rte_eal for its version
+if(MANTIS_DPDK)
+  if(NOT UHD_FOUND)
+    message(FATAL_ERROR "MANTIS_DPDK requires UHD, which wasn't found")
+  endif()
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(DPDK REQUIRED libdpdk>=19.11)
+  message(STATUS "Compiling with DPDK ${DPDK_VERSION}")
+
+  set(MANTIS_DPDK_LIBS ${DPDK_LINK_LIBRARIES})
+  list(FILTER MANTIS_DPDK_LIBS INCLUDE REGEX "rte_eal")
+  # its flags include an -march, so keep them away from everything else. Only affects targets of the current directory
+  macro(mantis_set_dpdk_flags)
+    set_source_files_properties(
+      ${PROJECT_SOURCE_DIR}/src/detail/driver_impl/uhd/utilities/dpdk_utils.cpp
+      PROPERTIES COMPILE_OPTIONS "${DPDK_CFLAGS}" COMPILE_DEFINITIONS M_DPDK)
+  endmacro()
+  mantis_set_dpdk_flags()
+endif()
+
 # add the "virtual" driver
 file(GLOB_RECURSE MANTIS_VIRTUAL_SOURCE_FILES
      src/detail/driver_impl/virtual/*.cpp) # add include virtual source files
@@ -171,7 +197,8 @@ add_library(mantis::mantis ALIAS mantis)
 # link libs
 target_link_libraries(
   mantis PUBLIC Threads::Threads nlohmann_json::nlohmann_json
-                ${MANTIS_DRIVER_LIBS})
+                ${MANTIS_DRIVER_LIBS}
+  PRIVATE ${MANTIS_DPDK_LIBS})
 
 # include dirs
 target_include_directories(
@@ -277,6 +304,18 @@ set_target_properties(mantis_bin PROPERTIES OUTPUT_NAME mantis)
 
 install(TARGETS mantis_bin DESTINATION ${CMAKE_INSTALL_BINDIR})
 
+
+# scripts for setting up dpdk. mantis-tui runs them, and falls back to those of the source if it wasn't installed
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  install(PROGRAMS scripts/install_dpdk.sh scripts/configure_dpdk.sh DESTINATION ${CMAKE_INSTALL_DATADIR}/mantis)
+endif()
+macro(mantis_set_script_dirs) # only affects targets of the current directory
+  set_source_files_properties(
+    ${PROJECT_SOURCE_DIR}/tui/dpdk.cpp
+    PROPERTIES
+      COMPILE_DEFINITIONS
+      "MANTIS_INSTALLED_SCRIPTS=\"${CMAKE_INSTALL_FULL_DATADIR}/mantis\";MANTIS_SOURCE_SCRIPTS=\"${PROJECT_SOURCE_DIR}/scripts\"")
+endmacro()
 
 # mantis-tui
 if(MANTIS_TUI)

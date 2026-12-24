@@ -6,6 +6,7 @@
  * while is done elsewhere: scanning by a std::async task, and streaming by the thread of tui::stream. The ui polls both
  * of them in app::update(). Other threads only ever touch message_log, which is thread safe.
  */
+#include "dpdk.h"
 #include "settings.h"
 #include "stream.h"
 #include <algorithm>
@@ -178,6 +179,14 @@ namespace {
         void run() {
             auto screen = ScreenInteractive::Fullscreen();
             this->quit = screen.ExitLoopClosure();
+            this->run_in_terminal = [&screen](const std::string& command) {
+                screen.WithRestoredIO([&command]() {
+                    std::cout << "\033[2J\033[H" << std::flush; // start on an empty screen
+                    // wait, as the ui is about to cover whatever it printed
+                    (void)!std::system(
+                        (command + "; printf '\\nPress enter to go back to mantis-tui'; read -r _").c_str());
+                })();
+            };
             const auto root = this->make_root();
             this->start_scan();
 
@@ -202,6 +211,8 @@ namespace {
         message_log& log;
         const bool no_virtual;
         std::function<void()> quit;
+        std::function<void(const std::string&)>
+            run_in_terminal; // run a shell command instead of the ui, until it is done
         mantis::tui::stream stream;
 
         virtual_mode mode = virtual_mode::HARDWARE_ONLY;
@@ -226,7 +237,15 @@ namespace {
         std::string confirm_overwrite; // file which start was already pressed for once
         std::string status;            // why start didn't work
 
-        int page = 0; // 0 stream, 1 config
+        std::future<dpdk_info> checking_dpdk;
+        dpdk_info dpdk;
+        std::vector<std::string> card_names; // same order as dpdk.cards
+        int selected_card = 0;
+        std::string card_ip = "192.168.40.1/24"; // address of this computer, on the selected card
+        std::string radio_addr;                  // where to look for a radio, as UHD can't discover them using DPDK
+        std::string dpdk_message;
+
+        int page = 0; // 0 stream, 1 config, 2 dpdk
         bool browsing = false;
         fs::path browse_dir;
         std::vector<std::string> browse_names;
@@ -306,7 +325,7 @@ namespace {
                 this->rescan = true;
                 return;
             }
-            this->scanning = std::async(std::launch::async, scan, this->mode);
+            this->scanning = std::async(std::launch::async, scan, this->mode, this->radio_addr);
             this->animating = true;
         }
 
@@ -355,6 +374,65 @@ namespace {
                 }
             }
             return text.empty() ? "Unknown SDR" : text;
+        }
+
+        //! find out what DPDK needs, in the background
+        void check_dpdk() {
+            if (!this->checking_dpdk.valid()) {
+                this->checking_dpdk = std::async(std::launch::async, mantis::tui::check_dpdk);
+                this->animating = true;
+            }
+        }
+
+        //! show the results of check_dpdk, if it is done. Never blocks
+        void finish_dpdk_check() {
+            if (!this->checking_dpdk.valid() || this->checking_dpdk.wait_for(0s) != std::future_status::ready) {
+                return;
+            }
+            try {
+                this->dpdk = this->checking_dpdk.get();
+            } catch (const std::exception& e) {
+                this->dpdk = {};
+                this->dpdk.problem = e.what();
+            }
+            this->card_names.clear();
+            for (const auto& card : this->dpdk.cards) {
+                this->card_names.push_back((card.interface.empty() ? card.pci : card.interface) + "  " + card.driver +
+                                           "  " + card.description);
+            }
+            this->selected_card = std::clamp(this->selected_card, 0, std::max<int>(0, this->card_names.size() - 1));
+        }
+
+        /**
+         * @brief run configure_dpdk.sh in the terminal. It explains what it is going to do, and asks for a yes
+         * @param is_undo undo everything, instead of setting up the selected card
+         */
+        void configure_dpdk(bool is_undo) {
+            const auto script = find_script("configure_dpdk.sh");
+            if (!script) {
+                this->dpdk_message = "configure_dpdk.sh wasn't found";
+                return;
+            }
+            if (this->is_active() || this->scanning.valid()) { // may be using the card
+                this->dpdk_message = this->is_active() ? "Stop the stream first" : "Wait for the scan to end";
+                return;
+            }
+            std::vector<std::string> args = {"--undo"};
+            if (!is_undo) {
+                if (this->dpdk.cards.empty()) {
+                    this->dpdk_message = "No network card selected";
+                    return;
+                }
+                const auto& card = this->dpdk.cards.at(this->selected_card);
+                if (card.state == "busy") {
+                    this->dpdk_message = "Can't use " + card.interface + ": " + card.description;
+                    return;
+                }
+                args = {"--card", card.pci, "--ip", this->card_ip};
+            }
+            this->dpdk_message.clear();
+            this->run_in_terminal(make_command(*script, args));
+            this->check_dpdk();
         }
 
         //! hardware only -> hardware + virtual -> virtual only. Ignored while streaming or if locked by --no-virtual
@@ -443,6 +521,7 @@ namespace {
         //! called on every event, so also every FRAME_TIME while anything is moving
         void update(bool is_tick) {
             this->finish_scan();
+            this->finish_dpdk_check();
             this->virtual_default = this->virtual_defaults.at(this->is_tx());
             const auto stats = this->stream.get_stats();
             const bool active = stats.current != stream_state::IDLE;
@@ -462,7 +541,7 @@ namespace {
                 this->was_active = false;
                 this->start_scan();
             }
-            this->animating = active || this->scanning.valid();
+            this->animating = active || this->scanning.valid() || this->checking_dpdk.valid();
         }
 
         // --------------------------------------------------------------- file browser
@@ -632,6 +711,8 @@ namespace {
                 auto element = text((state.active ? "● " : "○ ") + state.label);
                 if (index < this->devices.size() && this->devices[index].is_virtual) {
                     element = hbox({element | color(VIRTUAL_COLOR), text("  simulated") | dim});
+                } else if (index < this->devices.size() && this->devices[index].params.uses_dpdk) {
+                    element = hbox({element, text("  DPDK") | color(Color::Cyan)});
                 }
                 return state.focused ? element | inverted : element;
             };
@@ -819,6 +900,72 @@ namespace {
             });
         }
 
+        //! what is ready for DPDK and what is missing, and setting up the network card for it
+        Component make_dpdk_page() {
+            auto option = MenuOption::Vertical();
+            option.entries_option.transform = [this](const EntryState& state) {
+                const auto index = static_cast<size_t>(state.index);
+                auto element = text((state.active ? "● " : "○ ") + state.label);
+                if (index < this->dpdk.cards.size()) {
+                    const auto& card_state = this->dpdk.cards[index].state;
+                    element |= card_state == "ready" ? color(Color::Green) : card_state == "busy" ? dim : nothing;
+                }
+                return state.focused ? element | inverted : element;
+            };
+            auto cards = Menu(&this->card_names, &this->selected_card, option);
+            auto& enabled = std::ranges::find(this->config_values, "USE_DPDK", &setting::name)->flag;
+            auto fields = Container::Vertical({
+                row("Use DPDK", make_checkbox(&enabled)),
+                row("Radio address", make_input(&this->radio_addr, "i.e. 192.168.40.2, can't be found by itself")),
+            });
+            auto save = make_button("save and scan", [this]() {
+                this->save_config(); // also scans
+                this->dpdk_message = this->config_ok ? "" : this->config_status;
+                this->check_dpdk();
+            });
+            auto ip = row("Card address", make_input(&this->card_ip, "of this computer, i.e. 192.168.40.1/24"));
+            auto set_up = make_button("set up this card", [this]() { this->configure_dpdk(false); });
+            auto undo = make_button("undo", [this]() { this->configure_dpdk(true); });
+            auto buttons = Container::Horizontal({set_up, undo});
+
+            auto all = Container::Vertical({fields, save, cards, ip, buttons});
+#ifdef __linux__
+            static constexpr auto BUILD_HINT = "build it using -DMANTIS_DPDK=ON";
+#else
+            static constexpr auto BUILD_HINT = "only available on Linux";
+#endif
+            return Renderer(all, [this, fields, save, cards, ip, buttons]() {
+                const auto& status = this->dpdk.status;
+                const bool checking = this->checking_dpdk.valid();
+                const auto check = [](bool good, const std::string& name, const std::string& fix) {
+                    return hbox({text(good ? "✓ " : "✗ ") | color(good ? Color::Green : Color::Red), text(name),
+                                 text(good ? "" : "  " + fix) | dim});
+                };
+                return vbox({
+                    hbox({text("DPDK") | bold, text(this->scanning.valid() ? " scanning..."
+                                                    : checking             ? " checking..."
+                                                                           : "") |
+                                                   dim}),
+                    check(status.built, "Mantis built with DPDK", BUILD_HINT),
+                    check(status.uhd_supported, "UHD built with DPDK", "run install_dpdk.sh"),
+                    check(status.hugepages_mb > 0, "Memory: " + std::to_string(status.hugepages_mb) + " MB",
+                          "set up a card below"),
+                    check(std::ranges::any_of(this->dpdk.cards, [](const auto& card) { return card.state == "ready"; }),
+                          "Network card", "set up a card below"),
+                    text(""),
+                    fields->Render(),
+                    save->Render(),
+                    text(""),
+                    text("Network cards") | bold,
+                    this->dpdk.cards.empty() ? text(this->dpdk.problem) | dim
+                                             : cards->Render() | yframe | size(HEIGHT, LESS_THAN, 5),
+                    ip->Render(),
+                    buttons->Render(),
+                    text(this->dpdk_message) | color(Color::Yellow),
+                });
+            });
+        }
+
         //! file browser, shown on top of everything else
         Component make_browser() {
             auto option = MenuOption::Vertical();
@@ -891,10 +1038,15 @@ namespace {
             } else if (event == Event::F3) {
                 this->cycle_mode();
             } else if (event == Event::F4) {
-                this->page = 1 - this->page;
+                this->page = this->page == 1 ? 0 : 1;
             } else if (event == Event::F5) {
                 this->page = 0;
                 this->toggle_stream();
+            } else if (event == Event::F6) {
+                this->page = this->page == 2 ? 0 : 2;
+                if (this->page == 2) {
+                    this->check_dpdk();
+                }
             } else if (event == Event::Character('q')) { // not reached while typing
                 this->quit();
             } else {
@@ -905,17 +1057,19 @@ namespace {
 
         //! everything together: header, current page, log, and hotkeys
         Component make_root() {
-            auto pages = Container::Tab({this->make_stream_page(), this->make_config_page()}, &this->page);
+            auto pages = Container::Tab({this->make_stream_page(), this->make_config_page(), this->make_dpdk_page()},
+                                        &this->page);
             auto main = Renderer(pages, [this, pages]() {
                 return vbox({
                            hbox({text("mantis") | bold | color(Color::Green), text("  "), this->render_mode(), filler(),
-                                 text(MANTIS_VERSION) | dim}),
+                                 text(MANTIS_VERSION) | bold | color(Color::White)}),
                            separator(),
                            pages->Render() | flex,
                            this->render_log(),
                            separator(),
-                           text("F2 scan  F3 virtual mode  F4 " + std::string(this->page == 0 ? "config" : "back") +
-                                "  F5 " + (this->is_active() ? "stop" : "start") + "  q quit") |
+                           text("F2 scan  F3 virtual mode  F4 " + std::string(this->page == 1 ? "back" : "config") +
+                                "  F5 " + (this->is_active() ? "stop" : "start") + "  F6 " +
+                                (this->page == 2 ? "back" : "dpdk") + "  q quit") |
                                dim,
                        }) |
                        borderRounded;

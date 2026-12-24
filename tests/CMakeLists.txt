@@ -14,14 +14,16 @@ add_executable(
   test_time_tag.cpp
   test_tui.cpp
   test_virtual_channels.cpp
+  ${PROJECT_SOURCE_DIR}/tui/dpdk.cpp
   ${PROJECT_SOURCE_DIR}/tui/settings.cpp
   ${PROJECT_SOURCE_DIR}/tui/stream.cpp
   ${SOURCE_FILES})
 
+mantis_set_script_dirs()
 target_include_directories(mantis_tests PRIVATE ${PROJECT_SOURCE_DIR}/include
                                                 ${PROJECT_BINARY_DIR}/include)
 target_link_libraries(mantis_tests PRIVATE Catch2::Catch2WithMain Threads::Threads
-                                           nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
+                                           nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS} ${MANTIS_DPDK_LIBS})
 
 if(UHD_FOUND)
   # a fake usrp, so that the uhd driver can be tested without a radio. See fake_uhd/fake_usrp.h
@@ -36,8 +38,12 @@ if(UHD_FOUND)
     DEPENDS fake_uhd/generate_base.py ${MULTI_USRP_DIR}/uhd/usrp/multi_usrp.hpp ${MULTI_USRP_DIR}/uhd/stream.hpp)
   add_custom_target(fake_usrp_base DEPENDS ${FAKE_UHD_DIR}/fake_usrp_base.h)
 
-  target_sources(mantis_tests PRIVATE test_uhd.cpp fake_uhd/fake_usrp.cpp)
+  target_sources(mantis_tests PRIVATE test_uhd.cpp test_dpdk.cpp fake_uhd/fake_usrp.cpp)
   target_include_directories(mantis_tests PRIVATE ${FAKE_UHD_DIR})
+  if(MANTIS_DPDK)
+    mantis_set_dpdk_flags()
+    target_compile_definitions(mantis_tests PRIVATE MANTIS_TEST_DPDK)
+  endif()
   add_dependencies(mantis_tests fake_usrp_base)
 
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # there is no simple way to preload on macOS
@@ -57,6 +63,16 @@ catch_discover_tests(mantis_tests PROPERTIES TIMEOUT 60)
 
 add_test(NAME cli COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test_cli.sh $<TARGET_FILE:mantis_bin>)
 set_tests_properties(cli PROPERTIES TIMEOUT 120)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME configure_dpdk COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_configure_dpdk.py
+                                       ${PROJECT_SOURCE_DIR}/scripts/configure_dpdk.sh)
+  set_tests_properties(configure_dpdk PROPERTIES TIMEOUT 60)
+  add_test(NAME cmake_dpdk_macos COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test_cmake_dpdk.sh ${CMAKE_COMMAND}
+                                         ${PROJECT_SOURCE_DIR})
+  set_tests_properties(cmake_dpdk_macos PROPERTIES TIMEOUT 60)
+endif()
 
 if(MANTIS_TUI)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)

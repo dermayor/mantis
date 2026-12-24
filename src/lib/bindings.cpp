@@ -1,6 +1,10 @@
 #include "mantis/lib/bindings.h"
 #include "mantis/detail/device_manager/device_manager.h"
 
+#ifdef M_UHD
+#include "mantis/detail/driver_impl/uhd/utilities/dpdk_utils.h"
+#endif
+
 #define GET_D_MAN auto& d_man = mantis::device_manager::get_instance()
 
 mantis::errors::error_code MANTIS_API mantis::init(int num, params::msdr_params msdr_params) {
@@ -50,4 +54,13 @@ std::vector<mantis::params::msdr_params> MANTIS_API mantis::find(params::msdr_pa
 std::vector<mantis::params::msdr_params> MANTIS_API mantis::get_connected() {
     GET_D_MAN;
     return d_man.get_connected();
+}
+
+mantis::dpdk_status MANTIS_API mantis::get_dpdk_status() {
+    (void)device_manager::get_instance(); // loads the config
+#ifdef M_UHD
+    return driver_impl::uhd_i::get_dpdk_status();
+#else
+    return {.enabled = config::USE_DPDK, .problem = "mantis was built without UHD"};
+#endif
 }
