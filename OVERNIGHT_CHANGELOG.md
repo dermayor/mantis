@@ -231,16 +231,16 @@ build options are the same.
 - **Catch**: more small packets, if you send small blocks.
 - **Tested**: a new test checks the option on the socket. It fails without the change. The delay itself has no test.
 
-### Virtual UDP: small reads don't move the rest of the datagram
+### Virtual UDP: tried, and reversed
 
-- **Why**: reading part of a datagram moved all that was left of it to the front, every time.
-- **What**: the last datagram is kept in a buffer of its own, along with how far it was read. In `msocket.h`/`.cpp`, `recv`.
-- **Effect**: reading 100 samples at a time from datagrams of 8000: 780 MS/s instead of 240. For 1000 at a time: 1325
-  instead of 1200, with 1% lost instead of 34%, as the sender doesn't wait for the receiver.
-- **Catch**: reads of 8000 samples and more measured 2 to 5% slower (1315 instead of 1350 MS/s, and 366 instead of 383 for
-  many small datagrams per read).
-- **Tested**: two new tests for the order of samples, with reads that split datagrams and samples in every way. They pass
-  without the change too, as it only makes it faster.
+- **What was tried**: 791ba33 kept the last datagram in a buffer of its own, along with how far it was read, instead of
+  moving the rest of it to the front on every read.
+- **Effect**: small reads got faster (100 samples at a time from datagrams of 8000: 780 MS/s instead of 240), but reads of
+  8000 samples and more measured 2 to 5% slower.
+- **Why it was reversed**: large buffers are what is used most. UDP works exactly as it did on `dpdk-support` again.
+- **What is left of it**: the two tests that it added to `test_msocket.cpp`, for the order of samples when reads split
+  datagrams and samples. They also pass with the code from before.
+- **If you read small blocks using UDP**: ask for larger ones, or use TCP.
 
 ### USRP: nothing is allocated while streaming
 
