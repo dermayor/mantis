@@ -5,6 +5,7 @@
 #pragma once
 
 #include <mantis/config.h>
+#include <string>
 #include <unordered_map>
 
 namespace mantis::metadata_errors {
@@ -26,9 +27,9 @@ namespace mantis::metadata_errors {
         BAD_PACKET = 0xf,
     };
 
-    std::unordered_map<mrx_metadata_error_codes, std::string> get_mrx_metadata_err_code_map();
+    const std::unordered_map<mrx_metadata_error_codes, std::string>& get_mrx_metadata_err_code_map();
 
     //! get detailed error string
-    [[maybe_unused]] std::string MANTIS_API mantis_errno(mrx_metadata_error_codes &err);
+    [[maybe_unused]] std::string MANTIS_API mantis_errno(mrx_metadata_error_codes err);
 
-}
+} // namespace mantis::metadata_errors

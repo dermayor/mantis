@@ -1,6 +1,8 @@
 #include <boost/program_options.hpp>
+#include <iostream>
 #include <mantis/mantis.h>
 
+#include <mantis/detail/utilities/exceptions.h>
 #include <mantis/detail/utilities/prints.h> // This should NOT be included by third party users
 
 namespace po = boost::program_options;
@@ -38,10 +40,10 @@ int main(int argc, char** argv) {
         return EXIT_SUCCESS;
     }
 
-    static int i = 0;
+    size_t i = 0;
     for (const auto& device_params : found_devices) {
         std::cout << "=================================\n";
-        std::cout << "Mantis Device " << std::to_string(i++) << "\n";
+        std::cout << "Mantis Device " << i++ << "\n";
         std::cout << "=================================\n";
         std::cout << device_params << std::endl;
         std::cout << "\n\n";

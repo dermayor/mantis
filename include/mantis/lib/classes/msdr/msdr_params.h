@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iosfwd>
 #include <mantis/config.h>
 #include <string>
 
@@ -93,8 +94,11 @@ namespace mantis::params {
         /**
          * @brief update new_params with fields from a given string, seperated by custom delimiter
          * @param args string args split by a common delimiter into key=val pairs. for example: "type=b200;name=JonKler"
+         * In addition to the msdr params, the virtual params filename, host, port, socket_type, tx_channel_count and
+         * rx_channel_count are accepted. Unknown args are ignored with a warning
          * @param new_params params to parse args into
          * @param delimiter delimiter separating the args
+         * @return INVALID_ARGUMENT if an arg is malformed (in which case new_params is left untouched)
          */
         static errors::error_code from_str(const std::string& args, params::msdr_params& new_params,
                                            const std::string& delimiter = ";");

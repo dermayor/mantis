@@ -1,0 +1,80 @@
+find_package(Catch2 3 REQUIRED)
+include(Catch)
+
+# most of the library is hidden, so the tests are built along with its sources instead of linking against it
+list(TRANSFORM SOURCE_FILES REPLACE "^src/" "${PROJECT_SOURCE_DIR}/src/")
+add_executable(
+  mantis_tests
+  test_config.cpp
+  test_device_manager.cpp
+  test_errors.cpp
+  test_msdr_params.cpp
+  test_msocket.cpp
+  test_pipes.cpp
+  test_time_tag.cpp
+  test_tui.cpp
+  test_virtual_channels.cpp
+  ${PROJECT_SOURCE_DIR}/tui/settings.cpp
+  ${PROJECT_SOURCE_DIR}/tui/stream.cpp
+  ${SOURCE_FILES})
+
+target_include_directories(mantis_tests PRIVATE ${PROJECT_SOURCE_DIR}/include
+                                                ${PROJECT_BINARY_DIR}/include)
+target_link_libraries(mantis_tests PRIVATE Catch2::Catch2WithMain Threads::Threads
+                                           nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
+
+if(UHD_FOUND)
+  # a fake usrp, so that the uhd driver can be tested without a radio. See fake_uhd/fake_usrp.h
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  find_path(MULTI_USRP_DIR uhd/usrp/multi_usrp.hpp HINTS ${UHD_INCLUDE_DIRS} REQUIRED)
+  set(FAKE_UHD_DIR ${CMAKE_CURRENT_BINARY_DIR}/fake_uhd)
+  file(MAKE_DIRECTORY ${FAKE_UHD_DIR})
+  add_custom_command(
+    OUTPUT ${FAKE_UHD_DIR}/fake_usrp_base.h
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/fake_uhd/generate_base.py
+            ${MULTI_USRP_DIR} ${FAKE_UHD_DIR}/fake_usrp_base.h
+    DEPENDS fake_uhd/generate_base.py ${MULTI_USRP_DIR}/uhd/usrp/multi_usrp.hpp ${MULTI_USRP_DIR}/uhd/stream.hpp)
+  add_custom_target(fake_usrp_base DEPENDS ${FAKE_UHD_DIR}/fake_usrp_base.h)
+
+  target_sources(mantis_tests PRIVATE test_uhd.cpp fake_uhd/fake_usrp.cpp)
+  target_include_directories(mantis_tests PRIVATE ${FAKE_UHD_DIR})
+  add_dependencies(mantis_tests fake_usrp_base)
+
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # there is no simple way to preload on macOS
+    add_library(fake_usrp MODULE fake_uhd/fake_usrp.cpp)
+    target_include_directories(fake_usrp PRIVATE ${FAKE_UHD_DIR})
+    target_link_libraries(fake_usrp PRIVATE ${MANTIS_DRIVER_LIBS})
+    add_dependencies(fake_usrp fake_usrp_base)
+    add_test(NAME uhd_binaries
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test_uhd_binaries.sh $<TARGET_FILE:mantis_bin>
+                     $<TARGET_FILE:fake_usrp> $<$<BOOL:${COMPILE_EXAMPLES}>:$<TARGET_FILE:multi_channel_check>>)
+    set_tests_properties(uhd_binaries PROPERTIES TIMEOUT 120)
+  endif()
+endif()
+
+# every test case runs in a process of its own, as the device manager is a singleton
+catch_discover_tests(mantis_tests PROPERTIES TIMEOUT 60)
+
+add_test(NAME cli COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test_cli.sh $<TARGET_FILE:mantis_bin>)
+set_tests_properties(cli PROPERTIES TIMEOUT 120)
+
+if(MANTIS_TUI)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME tui_smoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_tui_smoke.py
+                                  $<TARGET_FILE:mantis_tui>)
+  set_tests_properties(tui_smoke PROPERTIES TIMEOUT 120)
+endif()
+
+if(PyMantisEnabled)
+  # same layout as an installed package
+  set(PYMANTIS_DIR ${CMAKE_CURRENT_BINARY_DIR}/python/mantis)
+  add_custom_target(
+    mantis_python_package ALL
+    DEPENDS mantis_python
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${PYMANTIS_DIR}
+    COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/python/__init__.py $<TARGET_FILE:mantis_python>
+            ${PYMANTIS_DIR})
+  add_test(NAME python COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s
+                               ${CMAKE_CURRENT_SOURCE_DIR}/python)
+  set_tests_properties(python PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/python" TIMEOUT 120)
+endif()

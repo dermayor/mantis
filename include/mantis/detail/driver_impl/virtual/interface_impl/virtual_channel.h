@@ -1,28 +1,65 @@
 #pragma once
 
+#include <iostream>
 #include <mantis/detail/driver_impl/virtual/params/virtual_transceiver_properties.h>
-#include <mantis/lib/driver_specific/interfaces/i_channel.h>
+#include <mantis/detail/utilities/exceptions.h>
 #include <mantis/detail/utilities/time_utils.h>
-
-constexpr size_t MICRO_FACTOR = 1e6;
+#include <mantis/lib/classes/metadata/mrx_metadata.h>
+#include <mantis/lib/driver_specific/interfaces/i_channel.h>
+#include <optional>
+#include <string>
+#include <thread>
 
 namespace mantis::driver_impl::virtual_i {
+    /**
+     * @brief wait for the given time, if there is one
+     * @return true if it has already passed
+     */
+    inline bool wait_until(const std::optional<time_tag>& time) {
+        if (!time.has_value()) {
+            return false;
+        }
+
+        const double seconds_left = (*time - time_tag{UNIX_TIME_NOW}).get_real_secs();
+        if (seconds_left < 0) {
+            std::cerr << "L" << std::flush;
+            return true;
+        }
+
+        std::this_thread::sleep_for(std::chrono::duration<double>(seconds_left));
+        return false;
+    }
+
+    /**
+     * @brief if the metadata has a time spec, wait for it
+     * @return true if the time spec has already passed
+     */
+    template <typename Metadata> bool wait_for_time_spec(const Metadata& metadata) {
+        return metadata.has_time_spec && wait_until(metadata.time_spec);
+    }
+
+    //! update metadata after a receive. Late data is still delivered, but is marked as such
+    inline void finish_receive(go::mrx_metadata& metadata, bool late, bool received_all) {
+        using error_codes = metadata_errors::mrx_metadata_error_codes;
+        metadata.code = !received_all ? error_codes::TIMEOUT : late ? error_codes::LATE : error_codes::NO_ERROR;
+        metadata.time_spec = time_tag{UNIX_TIME_NOW};
+        metadata.has_time_spec = false;
+        metadata.start_of_burst = false;
+    }
+
     /**
      * @brief generic virtual channel implementation
      * @tparam ChannelT Channel type (I-rx/i_tx_channel
      */
-    template<typename ChannelT>
-    class virtual_channel : public interfaces::i_channel<ChannelT> {
-    public:
+    template <typename ChannelT> class virtual_channel : public interfaces::i_channel<ChannelT> {
+      public:
         virtual_channel(params::msdr_params _params, params::mchannel_params _channel_params)
-                : interfaces::i_channel<ChannelT>(_params, _channel_params) {}
+            : interfaces::i_channel<ChannelT>(std::move(_params), _channel_params) {}
 
         ~virtual_channel() override = default;
 
         //! since virtual channel isn't tied to any device, it always returns healthy
-        [[nodiscard]] bool healthcheck() override {
-            return true;
-        }
+        [[nodiscard]] bool healthcheck() override { return true; }
 
         /**
          * @brief virtual channel time is system-time, so always synced
@@ -30,16 +67,10 @@ namespace mantis::driver_impl::virtual_i {
          * The argument is there just to keep the API
          * @return SUCCESS
          */
-        mantis::errors::error_code sync(time_tag time_stamp) override {
-            return errors::error_code::SUCCESS;
-        }
+        mantis::errors::error_code sync(time_tag time_stamp) override { return errors::error_code::SUCCESS; }
 
-        //! return system time now in microseconds
-        [[nodiscard]] time_tag get_time_now() override {
-            int64_t seconds = UNIX_TIME_NOW_S_COUNT * MICRO_FACTOR;
-            double partials = (UNIX_TIME_NOW_MS_COUNT - seconds) / MICRO_FACTOR;
-            return {seconds, partials};
-        }
+        //! return system time now (unix time)
+        [[nodiscard]] time_tag get_time_now() override { return {UNIX_TIME_NOW}; }
 
         //! simulated setting rate, doesn't actually do anything
         double set_rate(double rate) override {
@@ -50,6 +81,7 @@ namespace mantis::driver_impl::virtual_i {
         //! simulated setting freq, doesn't actually do anything
         double set_freq(double freq, std::optional<double> lo) override {
             this->properties.frequency = freq;
+            this->properties.lo = lo;
             return freq;
         }
 
@@ -70,24 +102,19 @@ namespace mantis::driver_impl::virtual_i {
 
         //! returns -1, everything is valid so not applicable
         [[nodiscard]] std::vector<double> get_valid_sample_rates() override {
-            return {-1};  // virtual returns some valid sample rates
+            return {-1}; // virtual returns some valid sample rates
         }
 
         //! returns channel properties
-        [[nodiscard]] params::virtual_transceiver_properties get_properties() const {
-            return this->properties;
-        }
+        [[nodiscard]] params::virtual_transceiver_properties get_properties() const { return this->properties; }
 
         //! "sets" clock source
-        void set_clock_source(const std::string &clock_source) override {
+        void set_clock_source(const std::string& clock_source) override {
             this->get_params().clock_source = clock_source;
         }
 
         //! sets time source
-        void set_time_source(const std::string &time_source) override {
-            this->get_params().time_source = time_source;
-        }
-
+        void set_time_source(const std::string& time_source) override { this->get_params().time_source = time_source; }
 
         /**
          * @brief "sets" power ref, doesnt actually do anything other than update the params
@@ -95,20 +122,27 @@ namespace mantis::driver_impl::virtual_i {
          */
         std::pair<double, mantis::errors::error_code> set_power_ref(double power_dbm) override {
             this->properties.power_ref = power_dbm;
-            return {this->properties.power_ref,
-                    errors::error_code::SUCCESS};
+            return {this->properties.power_ref, errors::error_code::SUCCESS};
         }
 
         //! returns current power ref from params
         std::pair<double, mantis::errors::error_code> get_power_ref() override {
-            return {this->properties.power_ref,
-                    errors::error_code::SUCCESS};
+            return {this->properties.power_ref, errors::error_code::SUCCESS};
         }
 
         //! virtual channel so can always set ref
         bool can_set_power_ref() override { return true; }
 
-    protected:
+      protected:
+        //! throw if the channel is part of a pipe (or dead), as it can't be streamed on its own
+        void validate_not_in_pipe() const {
+            const auto usage = this->get_usage();
+            if (usage == channel_usage::PIPE || usage == channel_usage::DEAD) {
+                throw mantis::runtime_error("Channel " + std::to_string(this->get_channel_num()) +
+                                            " is part of a pipe, use the pipe to stream");
+            }
+        }
+
         params::virtual_transceiver_properties properties;
     };
-}  // namespace mantis::driver_impl::virtual_i
+} // namespace mantis::driver_impl::virtual_i

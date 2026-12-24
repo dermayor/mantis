@@ -1,0 +1,136 @@
+#pragma once
+
+/**
+ * @file
+ * @brief a usrp made of software, for testing everything above UHD without a radio.
+ *
+ * fake_usrp.cpp defines uhd::device::find and uhd::usrp::multi_usrp::make, which take precedence over those of libuhd.
+ * This way the device finder and drivers are used exactly as they are. It is either compiled into the tests, or
+ * preloaded into an unmodified executable (LD_PRELOAD, Linux only).
+ *
+ * No device is found unless MANTIS_FAKE_USRP is set to b200 (a b210) or x300. Real ones never are.
+ *
+ * It only knows the restrictions that we found in the source of UHD 4.6. Passing here doesn't mean that a real device
+ * works.
+ */
+#include "fake_usrp_base.h"
+#include <array>
+#include <atomic>
+#include <complex>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+namespace fake {
+    class usrp;
+
+    static constexpr size_t CHANNELS = 2; // in each direction
+    using sample = std::complex<float>;
+
+    /**
+     * @brief samples arrive in real time. The real part of each is its time in samples (mod 65536), so that lost
+     * samples can be found, and the imaginary part is the channel number
+     */
+    class rx_streamer : public uhd::fake_rx_streamer_base {
+      public:
+        rx_streamer(usrp& _device, std::vector<size_t> _channels) : device(_device), channels(std::move(_channels)) {}
+
+        [[nodiscard]] size_t get_num_channels() const override { return this->channels.size(); }
+        [[nodiscard]] size_t get_max_num_samps() const override { return 1000; }
+        size_t recv(const buffs_type& buffs, size_t num_samples, uhd::rx_metadata_t& metadata, double timeout,
+                    bool one_packet) override;
+        void issue_stream_cmd(const uhd::stream_cmd_t& cmd) override;
+
+      private:
+        usrp& device;
+        const std::vector<size_t> channels;
+        bool late = false;
+        double start_time = 0;
+        double rate = 1;
+        size_t received = 0; // since start_time
+        size_t left = 0;
+    };
+
+    //! accepts samples in real time, and acknowledges every burst
+    class tx_streamer : public uhd::fake_tx_streamer_base {
+      public:
+        //! the last call to send
+        struct send_call {
+            std::vector<std::vector<sample>> samples; // by index in the streamer
+            uhd::tx_metadata_t metadata;
+        };
+
+        tx_streamer(usrp& _device, std::vector<size_t> _channels) : device(_device), channels(std::move(_channels)) {}
+
+        [[nodiscard]] size_t get_num_channels() const override { return this->channels.size(); }
+        [[nodiscard]] size_t get_max_num_samps() const override { return 1000; }
+        size_t send(const buffs_type& buffs, size_t num_samples, const uhd::tx_metadata_t& metadata,
+                    double timeout) override;
+        bool recv_async_msg(uhd::async_metadata_t& metadata, double timeout) override;
+
+        send_call last;
+
+      private:
+        usrp& device;
+        const std::vector<size_t> channels;
+        double busy_until = 0;
+        std::mutex lock; // guards messages
+        std::deque<uhd::async_metadata_t> messages;
+    };
+
+    class usrp : public uhd::usrp::fake_usrp_base {
+      public:
+        //! settings of a single channel. Atomic as tests look at them while streaming
+        struct channel {
+            std::atomic<double> rate{1e6}, freq{0}, gain{0};
+        };
+
+        usrp(const uhd::device_addr_t& address, bool _is_b200);
+
+        //! the device that was last opened, nullptr if it was closed
+        static std::shared_ptr<usrp> get();
+
+        //! number of channels which are on, in both directions
+        size_t count_active();
+
+        //! the most recently created streamer, nullptr if it's gone
+        std::shared_ptr<tx_streamer> get_last_tx();
+
+        std::array<channel, CHANNELS> tx, rx;
+        std::atomic<int> streaming{0}; // rx streamers which weren't told to stop
+
+        uhd::rx_streamer::sptr get_rx_stream(const uhd::stream_args_t& args) override;
+        uhd::tx_streamer::sptr get_tx_stream(const uhd::stream_args_t& args) override;
+        size_t get_rx_num_channels() override { return CHANNELS; }
+        size_t get_tx_num_channels() override { return CHANNELS; }
+        uhd::time_spec_t get_time_now(size_t) override;
+        void set_clock_source(const std::string&, size_t) override {}
+        void set_time_source(const std::string&, size_t) override {}
+
+        void set_rx_rate(double rate, size_t num) override { this->rx.at(num).rate = rate; }
+        void set_tx_rate(double rate, size_t num) override { this->tx.at(num).rate = rate; }
+        double get_rx_rate(size_t num) override { return this->rx.at(num).rate; }
+        double get_tx_rate(size_t num) override { return this->tx.at(num).rate; }
+        uhd::tune_result_t set_rx_freq(const uhd::tune_request_t& request, size_t num) override;
+        uhd::tune_result_t set_tx_freq(const uhd::tune_request_t& request, size_t num) override;
+        double get_rx_freq(size_t num) override { return this->rx.at(num).freq; }
+        double get_tx_freq(size_t num) override { return this->tx.at(num).freq; }
+        void set_rx_gain(double gain, const std::string&, size_t num) override { this->rx.at(num).gain = gain; }
+        void set_tx_gain(double gain, const std::string&, size_t num) override { this->tx.at(num).gain = gain; }
+        double get_rx_gain(const std::string&, size_t num) override { return this->rx.at(num).gain; }
+        double get_tx_gain(const std::string&, size_t num) override { return this->tx.at(num).gain; }
+        uhd::gain_range_t get_tx_gain_range(const std::string&, size_t) override { return {-10, 80, 1}; }
+
+      private:
+        //! throw if uhd wouldn't allow the streamer that was just created, or if its channels are already being
+        //! streamed
+        void validate(size_t new_channels);
+
+        const bool is_b200;
+        const double master_clock_rate; // 0 for automatic
+        std::mutex lock;                // guards the streamers
+        std::vector<std::pair<std::vector<size_t>, std::weak_ptr<rx_streamer>>> rx_streamers;
+        std::vector<std::pair<std::vector<size_t>, std::weak_ptr<tx_streamer>>> tx_streamers;
+    };
+} // namespace fake

@@ -1,13 +1,17 @@
 #pragma once
 
+#include <atomic>
 #include <mantis/config.h>
+#include <mantis/lib/classes/mchannel/channel_usage.h>
 #include <mantis/lib/classes/mchannel/mchannel_params.h>
 #include <mantis/lib/classes/msdr/msdr_params.h>
 #include <mantis/lib/classes/time_tag.h>
 #include <mantis/lib/errors/error_codes.h>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace mantis::interfaces {
     /**
@@ -18,9 +22,9 @@ namespace mantis::interfaces {
         using sptr = std::shared_ptr<i_channel<ChannelT>>;
 
         explicit i_channel(params::msdr_params _params, params::mchannel_params _channel_params)
-            : params(std::move(_params)), channel_params(_channel_params) {}
+            : params(std::move(_params)), channel_params(_channel_params), valid(_channel_params.is_valid) {}
 
-        virtual ~i_channel() = default;
+        ~i_channel() override = default;
 
         /**
          * @brief healthcheck to be implemented by various drivers
@@ -30,13 +34,13 @@ namespace mantis::interfaces {
         /**
          * @brief Syncs SDR to given timestamp. If relevant (passed in msdr_params), will wait for given timeout to
          * check if sdr has a time source, and a clock source.
-         * @param unix_timestamp_micro timestamp to sync sdr time to in micro seconds from unix time
+         * @param time_stamp time to sync the sdr to
          * @return SUCCESS if succeeded, INVALID_TIME_SOURCE if time source of sdr and params do not match
          */
         [[nodiscard]] virtual mantis::errors::error_code sync(time_tag time_stamp) = 0;
 
         /**
-         * @brief get sdr time in microseconds since epoch
+         * @brief get current sdr time
          */
         [[nodiscard]] virtual time_tag get_time_now() = 0;
 
@@ -49,7 +53,13 @@ namespace mantis::interfaces {
          * @brief returns whether or not the sdr is valid (invalidation occurs when an sdr disconnects/ for user defined
          * reasons)
          */
-        [[nodiscard]] bool is_valid() const { return this->channel_params.is_valid; }
+        [[nodiscard]] bool is_valid() const { return this->valid.load(); }
+
+        //! what the channel is used for at the moment
+        [[nodiscard]] channel_usage get_usage() const { return this->usage.load(); }
+
+        //! intended for internal use, only updated when channels are taken and released
+        void set_usage(channel_usage new_usage) { this->usage.store(new_usage); }
 
         /**
          * @return msdr_params belonging to the channel's source
@@ -59,7 +69,7 @@ namespace mantis::interfaces {
         /**
          * @brief invalidates channel. Doesn't actually do anything if you don't check is_valid() before use
          */
-        void invalidate() { this->channel_params.is_valid = false; }
+        void invalidate() { this->valid.store(false); }
 
         /**
          * @brief sets channel rate
@@ -71,7 +81,7 @@ namespace mantis::interfaces {
         /**
          * @brief sets channel freq
          * @param freq frequency to set to
-         * @param lo lo frequency. Use nullopt to let sdr auto-determine
+         * @param lo absolute lo frequency (NOT an offset from freq). Use nullopt to let sdr auto-determine
          * @return actual channel freq
          */
         virtual double set_freq(double freq, std::optional<double> lo) = 0;
@@ -142,5 +152,8 @@ namespace mantis::interfaces {
       private:
         params::msdr_params params;
         params::mchannel_params channel_params;
+        //! written by the device_manager monitoring thread and read by users, so must be atomic
+        std::atomic<bool> valid;
+        std::atomic<channel_usage> usage{channel_usage::FREE};
     };
 } // namespace mantis::interfaces

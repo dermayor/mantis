@@ -1,11 +1,13 @@
 #pragma once
 
+#include <condition_variable>
 #include <mantis/config.h>
 #include <mantis/detail/utilities/exceptions.h>
-#include <mantis/detail/utilities/spin_lock.h>
+#include <mantis/lib/classes/mpipe/mpipe.h>
 #include <mantis/lib/classes/msdr/msdr.h>
 #include <mantis/lib/classes/msdr/msdr_params.h>
 #include <mantis/lib/errors/error_codes.h>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -17,7 +19,7 @@ namespace mantis {
      * In addition to managing the SDRs, the device_manager also dispatches a
      * monitoring thread that checks the health of the connected SDRs periodically,
      * and invalidates them if they fail the health check. The SDRS do not disappear
-     * after failing the healthcheck. All users should validate their channels
+     * after failing the healthcheck. All functions are thread safe. All users should validate their channels
      * before using them.
      */
     class device_manager {
@@ -49,7 +51,7 @@ namespace mantis {
 
         /**
          * @brief get a mtx_channel matching the given msdr_params and channel_num.
-         * @param msdr_params parameters used to init the relevanr SDR
+         * @param msdr_params parameters used to init the relevant SDR
          * @param channel_num the desired tx channel number of the relevant SDR
          * @note the function will attempt to get a tx channel from the FIRST SDR
          * matching the given parameters. It is recommended users pass as many
@@ -74,7 +76,7 @@ namespace mantis {
 
         /**
          * @brief get a mrx_channel matching the given msdr_params and channel_num.
-         * @param msdr_params parameters used to init the relevanr SDR
+         * @param msdr_params parameters used to init the relevant SDR
          * @param channel_num the desired rx channel number of the relevant SDR
          * @note the function will attempt to get a rx channel from the FIRST SDR
          * matching the given parameters. It is recommended users pass as many
@@ -99,6 +101,22 @@ namespace mantis {
                                                                             size_t channel_num);
 
         /**
+         * @brief open a pipe of channels which all belong to the same sdr, see go::mpipe::open_pipe
+         */
+        std::pair<errors::error_code, go::mpipe::sptr> open_pipe(const params::pipe_init_params& init_params);
+
+        //! see mantis::get_channel_usage
+        std::pair<errors::error_code, sdr_usage> get_channel_usage(const params::msdr_params& msdr_params);
+
+        /**
+         * @brief stop managing all SDRs matching the params, closing their devices so that they can be found again
+         * @return SUCCESS if anything was released
+         * @return NO_SDRS_CONNECTED / NO_MATCHING_SDR if there is nothing to release
+         * @return CHANNEL_IN_USE if a matching SDR has a channel which is still held by someone. Nothing is released
+         */
+        errors::error_code release(const params::msdr_params& msdr_params);
+
+        /**
          * @brief return vector of params of devices connected to the machine NOT managed by mantis
          * @param params parameters to search by
          */
@@ -109,34 +127,48 @@ namespace mantis {
          */
         std::vector<params::msdr_params> get_connected();
 
-        device_manager(device_manager& other) = delete;
+        device_manager(const device_manager& other) = delete;
         device_manager(device_manager&& other) = delete;
 
         device_manager& operator=(const device_manager& other) = delete;
         device_manager& operator=(device_manager&& other) = delete;
 
       private:
-
         device_manager();
         ~device_manager();
 
         /**
          * @brief Uses the mantis-config.json file to configure mantis variables
-         * @note the environment variable MANTIS_CONFIG_FILE_PATH can be used to
-         * specify a different path to the mantis-config.json file.
+         * @note the environment variable MANTIS_CONFIG_FILE can be used to
+         * specify a different path to the mantis-config.json file. If it isn't set, and there is no
+         * file in the default path, default values are used.
+         * @throw mantis::runtime_error if the config file is invalid
          */
         void configure();
 
-        mantis::errors::error_code dispatch_monitoring_thread();
+        void dispatch_monitoring_thread();
 
-        mantis::errors::error_code reconnect_msdr(go::msdr::sptr invalid_sdr);
+        //! check all sdrs, invalidating those which fail
+        void check_sdrs();
 
         static mantis::errors::error_code init_internal(int num, std::vector<go::msdr::sptr>& o_found_sdrs,
-                                                        params::msdr_params msdr_params);
+                                                        const params::msdr_params& msdr_params);
+
+        /**
+         * @brief use the first valid sdr matching the params for which func succeeds
+         * @param func called with an msdr, returns a pair of error_code and result
+         * @return result of func, or the last error and a nullptr
+         */
+        template <typename Func> auto with_sdr(const params::msdr_params& msdr_params, Func func);
 
         std::thread monitoring_thread;
         std::vector<go::msdr::sptr> connected_sdrs{};
-        utils::spin_lock lock;
-        std::atomic<bool> running;
+
+        //! protects connected_sdrs (and the static state of the device finders)
+        std::mutex lock;
+
+        std::mutex monitoring_lock;
+        std::condition_variable monitoring_cv;
+        bool running{false};
     };
 } // namespace mantis

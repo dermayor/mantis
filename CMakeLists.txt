@@ -5,6 +5,19 @@ project(mantis VERSION 0.1.0)
 
 # CXX standard
 set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+option(PYTHON "Build the python bindings" OFF)
+option(COMPILE_EXAMPLES "Build the C++ examples" OFF)
+option(MANTIS_TESTS "Build the tests, requires Catch2 3" OFF)
+option(MANTIS_TUI "Build the terminal ui (mantis-tui), downloads FTXUI if it isn't installed" OFF)
+option(MANTIS_WERROR "Treat warnings as errors" ON)
+# a wheel may be used on a different machine than the one that built it
+if(DEFINED SKBUILD)
+  option(MANTIS_NATIVE "Optimize for the native arch" OFF)
+else()
+  option(MANTIS_NATIVE "Optimize for the native arch" ON)
+endif()
 
 # generate version config an supported drivers list
 configure_file(cmake_templates/version.h.in
@@ -15,8 +28,10 @@ configure_file(cmake_templates/version.h.in
 #####################################################################################
 
 # add warnings as errors and all warnings
-add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror>
-                    $<$<COMPILE_LANGUAGE:CXX>:-Wall>)
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wall>)
+if(MANTIS_WERROR)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Werror>)
+endif()
 
 # compile as hidden for linking
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fvisibility=hidden>)
@@ -25,8 +40,12 @@ add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fvisibility=hidden>)
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fPIC>)
 
 # Set build optimisation options for the native arch
-add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-march=native>
-                    $<$<COMPILE_LANGUAGE:CXX>:-mtune=native>)
+if(MANTIS_NATIVE AND APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-mcpu=native>) # what clang calls it on arm
+elseif(MANTIS_NATIVE)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-march=native>
+                      $<$<COMPILE_LANGUAGE:CXX>:-mtune=native>)
+endif()
 
 # Set the default build type to release
 if(NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "")
@@ -45,10 +64,12 @@ endif()
 
 find_package(Threads REQUIRED)
 find_package(nlohmann_json REQUIRED)
-find_package(Boost REQUIRED COMPONENTS program_options)
+if(NOT DEFINED SKBUILD) # only used by the executables
+  find_package(Boost REQUIRED COMPONENTS program_options)
+endif()
 
 if(PYTHON OR DEFINED SKBUILD) # python on request or pip install
-  message(STATUS "Compiling with pyhton support")
+  message(STATUS "Compiling with python support")
   find_package(
     Python3
     COMPONENTS Interpreter Development
@@ -57,11 +78,14 @@ if(PYTHON OR DEFINED SKBUILD) # python on request or pip install
   find_package(pybind11 CONFIG REQUIRED)
   message(STATUS "pybind11 found, enabling PyMantis")
   set(PyMantisEnabled TRUE)
-  add_compile_options(
-    $<$<COMPILE_LANGUAGE:CXX>:-DM_PYMANTIS=TRUE>) # ifdef pymantis flag
 endif()
 
 include(GNUInstallDirs)
+
+# there is no ldconfig on macOS, so installed binaries have to know where the library is
+if(APPLE)
+  list(APPEND CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_FULL_LIBDIR}")
+endif()
 
 # supported driver list for perror messaging
 set(MANTIS_SUPPORTED_DRIVERS "UHD")
@@ -85,7 +109,12 @@ find_package(UHD QUIET) # allow quiet fail when not installed
 if(UHD_FOUND)
   message("Compiling with UHD support")
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-DM_UHD=TRUE>) # ifdef uhd flag
-  list(APPEND MANTIS_DRIVER_LIBS uhd) # update libs var
+  if(APPLE) # homebrew isn't in the default search paths of the compiler
+    include_directories(SYSTEM ${UHD_INCLUDE_DIRS})
+    list(APPEND MANTIS_DRIVER_LIBS ${UHD_LIBRARIES})
+  else()
+    list(APPEND MANTIS_DRIVER_LIBS uhd) # update libs var
+  endif()
 
   file(GLOB_RECURSE MANTIS_UHD_SOURCE_FILES src/detail/driver_impl/uhd/*.cpp)
 
@@ -149,12 +178,16 @@ target_include_directories(
   mantis
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
          $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/detail>
-         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/detail>
-         $<INSTALL_INTERFACE:include>)
+         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+
+# the headers are c++20
+target_compile_features(mantis PUBLIC cxx_std_20)
 
 # version
-set_target_properties(mantis PROPERTIES VERSION ${PROJECT_VERSION})
+# minor versions are not abi compatible before 1.0
+set_target_properties(
+  mantis PROPERTIES VERSION ${PROJECT_VERSION}
+                    SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR})
 
 #####################################################################################
 ##                                   PyMantis                                      ##
@@ -165,7 +198,7 @@ if(PyMantisEnabled)
   target_link_libraries(mantis_python PRIVATE mantis)
   set_target_properties(mantis_python PROPERTIES OUTPUT_NAME mantis)
   if(DEFINED SKBUILD)
-    set_target_properties(mantis_python PROPERTIES INSTALL_RPATH "$ORIGIN")
+    set_target_properties(mantis_python PROPERTIES INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@loader_path,$ORIGIN>")
 
     install(TARGETS mantis_python DESTINATION mantis)
 
@@ -245,6 +278,12 @@ set_target_properties(mantis_bin PROPERTIES OUTPUT_NAME mantis)
 install(TARGETS mantis_bin DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 
+# mantis-tui
+if(MANTIS_TUI)
+  add_subdirectory(tui)
+endif()
+
+
 #####################################################################################
 ##                                   examples                                      ##
 #####################################################################################
@@ -267,9 +306,22 @@ if(COMPILE_EXAMPLES)
   add_executable(tx_from_file ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/tx_from_file.cpp) 
   list(APPEND EXAMPLES tx_from_file)
   target_link_libraries(tx_from_file PRIVATE mantis Boost::program_options)
+
+  add_executable(multi_channel_check ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/multi_channel_check.cpp)
+  list(APPEND EXAMPLES multi_channel_check)
+  target_link_libraries(multi_channel_check PRIVATE mantis Boost::program_options)
   
 endif()
 
+
+#####################################################################################
+##                                   tests                                         ##
+#####################################################################################
+
+if(MANTIS_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
 
 #####################################################################################
 ##                MantisConfig.cmake and MantisConfigVersion.cmake                 ##
@@ -296,9 +348,18 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/cmake/MantisConfig.cmake
               ${CMAKE_CURRENT_BINARY_DIR}/cmake/MantisConfigVersion.cmake
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mantis)
 
-# install config json
-install(FILES ${PROJECT_SOURCE_DIR}/mantis-config.json
-        DESTINATION $ENV{HOME}/.config/mantis)
+# install config json, without overwriting the one the user may have edited
+install(
+  CODE "
+  set(MANTIS_CONFIG_DIR \"\$ENV{DESTDIR}$ENV{HOME}/.config/mantis\")
+  if(EXISTS \"\${MANTIS_CONFIG_DIR}/mantis-config.json\")
+    message(STATUS \"Keeping existing: \${MANTIS_CONFIG_DIR}/mantis-config.json\")
+  else()
+    message(STATUS \"Installing: \${MANTIS_CONFIG_DIR}/mantis-config.json\")
+    file(COPY \"${PROJECT_SOURCE_DIR}/mantis-config.json\" DESTINATION \"\${MANTIS_CONFIG_DIR}\")
+  endif()")
 
-install(CODE "message(\"Mantis v${PROJECT_VERSION} successfully installed.\"
-              \"\nPlease run 'sudo ldconfig' to update the library cache.\")")
+install(CODE "message(\"Mantis v${PROJECT_VERSION} successfully installed.\")")
+if(NOT APPLE)
+  install(CODE "message(\"Please run 'sudo ldconfig' to update the library cache.\")")
+endif()

@@ -1,17 +1,56 @@
+#include <atomic>
 #include <boost/program_options.hpp>
+#include <chrono>
+#include <cmath>
+#include <complex>
+#include <csignal>
 #include <fstream>
+#include <iostream>
 #include <mantis/mantis.h>
+#include <thread>
+#include <vector>
 
+#include <mantis/detail/utilities/exceptions.h>
+#include <mantis/detail/utilities/general.h>
 #include <mantis/detail/utilities/prints.h> // This should NOT be included by third party users
 
 namespace po = boost::program_options;
 
-static constexpr double TX_BUFF_SIZE = 1e5;
+static constexpr size_t TX_BUFF_SIZE = 96000; // should be divisible by both 8 and 16
 static constexpr double threshold = 1e-6;
+
+//! set on Ctrl-C
+static std::atomic<bool> stop{false};
 
 static std::string program_description = "Transmit samples from file at specified TX params.";
 
-#define PASSES_THRESHOLD(a, b) (std::abs(a - b) < threshold)
+#define PASSES_THRESHOLD(a, b) (std::abs((a) - (b)) < threshold)
+
+//! send may time out before sending everything. returns false if the channel is invalid
+static bool send_all(const mantis::go::mtx_channel::sptr& channel, const char* data, size_t sample_size,
+                     size_t num_samples, mantis::go::mtx_metadata& metadata) {
+    while (num_samples > 0 && !stop) {
+        if (!channel->is_valid()) [[unlikely]] {
+            mantis::utils::perror("SDR healthcheck Failed, channel invalid. Shutting Down...");
+            return false;
+        }
+        const size_t sent = channel->send(data, sample_size, num_samples, metadata);
+        if (sent == 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        data += sent * sample_size;
+        num_samples -= sent;
+    }
+    return true;
+}
+
+//! let the sdr know that we're done on purpose, otherwise it's an underflow
+static void end_burst(const mantis::go::mtx_channel::sptr& channel, size_t sample_size,
+                      mantis::go::mtx_metadata& metadata) {
+    const std::complex<double> nothing{};
+    metadata.end_of_burst = true;
+    channel->send(reinterpret_cast<const char*>(&nothing), sample_size, 0, metadata);
+}
 
 int main(int argc, char** argv) {
     po::options_description desc(program_description + "\nOptions");
@@ -19,10 +58,10 @@ int main(int argc, char** argv) {
                                                          "REQUIRED. Full path of the file to transmit from")(
         "args", po::value<std::string>(), "device args str")("freq", po::value<double>()->default_value(100e6, "100e6"),
                                                              "Tx freq [Hz], will default to 100MHz")(
-        "lo", po::value<double>(), "lo offset freq [Hz] By default will allow SDR lib to choose most fitting lo")(
+        "lo", po::value<double>(), "absolute lo freq [Hz]. By default will allow SDR lib to choose most fitting lo")(
         "rate", po::value<double>()->default_value(10e6, "10e6"), "Tx rate [Sps], will default to 10 MSps")(
         "gain", po::value<double>()->default_value(0.0), "Tx gain")(
-        "master_clock_rate,mcr", po::value<double>(),
+        "master_clock_rate,mcr", po::value<std::string>(),
         "master clock rate; can also be passed in args as master_clock_rate. This argument takes precedence")(
         "channel", po::value<size_t>()->default_value(0), "channel num")(
         "reps", po::value<size_t>()->default_value(1), "file reps - default 1")("repeat",
@@ -38,10 +77,12 @@ int main(int argc, char** argv) {
 
     po::notify(vm);
 
+    std::signal(SIGINT, [](int) { stop = true; });
+
     mantis::utils::pversion();
 
     /// first, try to open file
-    std::ifstream file(vm["filename"].as<std::string>(), std::ios::out | std::ios::binary);
+    std::ifstream file(vm["filename"].as<std::string>(), std::ios::in | std::ios::binary);
     if (!file.is_open()) {
         mantis::utils::perror("Failed to open file: " + vm["filename"].as<std::string>());
         return EXIT_FAILURE;
@@ -56,11 +97,11 @@ int main(int argc, char** argv) {
     }
 
     if (vm.count("master_clock_rate")) {
-        params.master_clock_rate = vm["master_clock_rate"].as<double>();
+        params.master_clock_rate = vm["master_clock_rate"].as<std::string>();
     }
 
-    if (!mantis::errors::succeeded(mantis::init(1, params))) {
-        throw mantis::runtime_error("Could not init relevant SDR");
+    if (const auto init_err = mantis::init(1, params); !mantis::errors::succeeded(init_err)) {
+        throw mantis::runtime_error("Could not init relevant SDR: " + mantis::errors::mantis_errno(init_err));
     }
 
     std::optional<double> lo = (vm.count("lo") ? std::optional<double>{vm["lo"].as<double>()} : std::nullopt);
@@ -74,6 +115,7 @@ int main(int argc, char** argv) {
     auto [err, tx_channel] = mantis::get_tx_channel(params, channel);
     if (!mantis::errors::succeeded(err)) {
         mantis::utils::perror("Failed to Acquire Channel: " + mantis::errors::mantis_errno(err));
+        return EXIT_FAILURE;
     }
 
     /// configure channel
@@ -95,23 +137,9 @@ int main(int argc, char** argv) {
                              ". Actual rate: " + std::to_string(ac_rate) + " Hz");
     }
 
-    char* tx_buff = (char*)malloc(TX_BUFF_SIZE * sizeof(char));
-    if (!tx_buff) {
-        mantis::utils::perror("Failed to malloc Tx buffer");
-        return EXIT_FAILURE;
-    }
+    std::vector<char> tx_buff(TX_BUFF_SIZE);
 
-    int sample_size;
-    if (mantis::config::CPU_SAMPLE_FORMAT == "fc32") {
-        sample_size = 8;
-    } else if (mantis::config::CPU_SAMPLE_FORMAT == "fc64") {
-        // should also not be mantis api, consider compiling with diff library target for these
-        sample_size = 16;
-    } else {
-        mantis::utils::perror("Unknown sample formant");
-        return EXIT_FAILURE;
-    }
-    (void)sample_size;
+    const size_t sample_size = mantis::utils::get_sample_size();
 
     mantis::go::mtx_metadata tx_md{.start_of_burst = true, .end_of_burst = false};
 
@@ -119,21 +147,26 @@ int main(int argc, char** argv) {
 
     mantis::utils::pinfo("++++++Begin TX+++++");
     bool repeat = vm.count("repeat");
-    while (repeat || reps--) {
-        while (file.read(tx_buff, TX_BUFF_SIZE) || file.gcount() > 0) {
-            if (!tx_channel->is_valid()) [[unlikely]] {
-                mantis::utils::perror("SDR healthcheck Failed, channel invalid");
-                throw mantis::runtime_error("Invalid Channel");
+    while (!stop && (repeat || reps-- > 0)) {
+        size_t total_samples = 0;
+        while (!stop &&
+               (file.read(tx_buff.data(), static_cast<std::streamsize>(tx_buff.size())) || file.gcount() > 0)) {
+            const size_t sample_num = file.gcount() / sample_size; // last read is usually smaller than the buffer
+            total_samples += sample_num;
+            if (!send_all(tx_channel, tx_buff.data(), sample_size, sample_num, tx_md)) {
+                return EXIT_FAILURE;
             }
-            tx_channel->send(tx_buff, sample_size, TX_BUFF_SIZE / sample_size, tx_md);
+        }
+        if (total_samples == 0 && !stop) {
+            mantis::utils::perror("No samples in file");
+            return EXIT_FAILURE;
         }
         std::cout << "+" << std::flush;
         file.clear();
         file.seekg(0, std::ios::beg);
     }
+    end_burst(tx_channel, sample_size, tx_md);
     std::cout << "\n";
-
-    free(tx_buff);
 
     mantis::utils::pinfo("Done");
     return EXIT_SUCCESS;

@@ -5,13 +5,8 @@
 #pragma once
 
 #include <mantis/config.h>
+#include <string>
 #include <unordered_map>
-
-#ifdef M_UHD
-
-#include <uhd/usrp/multi_usrp.hpp>
-
-#endif
 
 namespace mantis::metadata_errors {
     /**
@@ -35,9 +30,10 @@ namespace mantis::metadata_errors {
     };
 
     /**
-     * @brief get detailed error message from error code
+     * @brief get detailed error message from error code. If several codes are or-ed together all of their messages are
+     * returned, separated by " | "
      */
-    [[maybe_unused]] std::string MANTIS_API mantis_errno(async_mtx_metadata_error_codes & err);
+    [[maybe_unused]] std::string MANTIS_API mantis_errno(async_mtx_metadata_error_codes err);
 
-    std::unordered_map<async_mtx_metadata_error_codes, std::string> get_mtx_metadata_err_code_map();
-}
+    const std::unordered_map<async_mtx_metadata_error_codes, std::string>& get_mtx_metadata_err_code_map();
+} // namespace mantis::metadata_errors

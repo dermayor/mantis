@@ -1,12 +1,14 @@
 #pragma once
 
+#include "eov_storage.hpp"
 #include "mantis/mantis.h"
 #include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 
 namespace py = pybind11;
 
 void bind_rx_metadata(py::module_& m) {
-    auto py_mrx_metadata = py::class_<mantis::go::mrx_metadata>(m, "mrx_metadata");
+    auto py_mrx_metadata = py::class_<mantis::go::mrx_metadata>(m, "mrx_metadata", py::dynamic_attr());
     py_mrx_metadata
         .def(py::init<>())
         // Basic fields
@@ -31,12 +33,11 @@ void bind_rx_metadata(py::module_& m) {
 
         .def(
             "set_eov_positions",
-            [](mantis::go::mrx_metadata& self, std::vector<size_t> values) {
-                static std::vector<size_t> storage;
-                storage = std::move(values);
-                self.eov_positions = storage.data();
-                self.eov_positions_size = storage.size();
-                self.eov_positions_count = storage.size();
+            [](py::object self, std::vector<size_t> values) {
+                auto& metadata = self.cast<mantis::go::mrx_metadata&>();
+                metadata.eov_positions_size = values.size();
+                metadata.eov_positions_count = values.size();
+                metadata.eov_positions = store_eov_positions(self, std::move(values));
             },
             py::arg("positions"), "Set EOV positions from a Python list.")
         .def(

@@ -25,10 +25,10 @@ namespace mantis::go {
         size_t fragment_offset{0};
 
         /**
-         * @brief unix time in microseconds to recv samples at if set before recv, after recv will be overwritten with
+         * @brief time to recv samples at if set before recv, after recv will be overwritten with
          * actual rx time. If not set, samples will be received as soon as possible. It is recommended you set the
-         * timespec relative to the channel's current time.          
-         * @note After recv is caled users should either manually set has_time_spec to false r use a different
+         * timespec relative to the channel's current time.
+         * @note After recv is called users should either manually set has_time_spec to false or use a different
          * mrx_metdata in the next call. otherwise the system may try to perform a scheduled recv in the past.
          */
         time_tag time_spec{0};
@@ -61,7 +61,7 @@ namespace mantis::go {
         /**
          * Error returned. NO_ERROR (0) on success
          */
-        mantis::metadata_errors::mrx_metadata_error_codes code;
+        mantis::metadata_errors::mrx_metadata_error_codes code{metadata_errors::mrx_metadata_error_codes::NO_ERROR};
 
 #ifdef M_UHD
 

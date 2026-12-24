@@ -7,14 +7,12 @@ def main():
     parser.add_argument("-a", "--args", type=str, default="", help="device args str. Leave empty to find all")
     args = parser.parse_args()
 
-    d_manager = mantis.device_manager.get_instance()
-
     err, params = mantis.msdr_params.from_str(args.args)
     if err != me.error_code.SUCCESS:
         print(me.mantis_errno(err))
         return
 
-    found_devices = d_manager.find(params)
+    found_devices = mantis.find(params)
 
     if(len(found_devices) == 0):
         print("No devices found")

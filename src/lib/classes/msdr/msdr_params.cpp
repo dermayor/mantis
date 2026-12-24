@@ -1,12 +1,21 @@
 #include "mantis/lib/classes/msdr/msdr_params.h"
+#include <algorithm>
+#include <charconv>
 #include <mantis/detail/utilities/prints.h>
+#include <ostream>
 #include <vector>
 
+static constexpr int MAX_VIRTUAL_CHANNELS = 1024;
 
-#define APPEND_PARAM_TO_ARGS_IF_NOT_NULL(param) if (!this->param.empty()) {args += std::string(#param) + "=" + this->param + ","; }
+#define APPEND_PARAM_TO_ARGS_IF_NOT_NULL(param)                                                                        \
+    if (!this->param.empty()) {                                                                                        \
+        args += std::string(#param) + "=" + this->param + ",";                                                         \
+    }
 
 // set bool to false if unequal, but allow empty.
-#define INVALIDATE_IF_UNEQUAL_ALLOW_NULL(flag, param) if(specific.param != generic.param && !specific.param.empty()) flag = false;
+#define INVALIDATE_IF_UNEQUAL_ALLOW_NULL(flag, param)                                                                  \
+    if (specific.param != generic.param && !specific.param.empty())                                                    \
+        flag = false;
 
 std::string mantis::params::msdr_params::get_find_args() const {
     std::string args;
@@ -25,7 +34,7 @@ std::string mantis::params::msdr_params::get_config_args() const {
     return args;
 }
 
-bool mantis::params::msdr_params::compare(const msdr_params &specific, const msdr_params &generic) {
+bool mantis::params::msdr_params::compare(const msdr_params& specific, const msdr_params& generic) {
     bool valid = true;
 #define PARAM(param, default_val) INVALIDATE_IF_UNEQUAL_ALLOW_NULL(valid, param)
     MSDR_SEARCH_PARAMS
@@ -41,60 +50,105 @@ bool mantis::params::msdr_params::compare(const msdr_params &specific, const msd
     return valid;
 }
 
-///this map stores all possible arguments that we can have, and that way we can tell if we can change that param
-std::unordered_map<std::string, std::string> possible_args = {
-#define PARAM(param, default_val) {#param, default_val},
-        MSDR_SEARCH_PARAMS
-        MSDR_CONFIG_PARAMS
-#undef PARAM
-};
-
-mantis::errors::error_code
-mantis::params::msdr_params::from_str(const std::string &args, params::msdr_params &new_params,
-                                      const std::string &delimiter) {
-    std::vector<std::string> tokens;
-    auto i_start = args.begin();
-    size_t next_idex = 0;
-    while (i_start != args.end()) {
-        std::string curr_sub_str{i_start, args.end()};
-        next_idex = curr_sub_str.find(delimiter);
-        if (next_idex == std::string::npos) {
-            tokens.emplace_back(curr_sub_str);
-            break;
+namespace {
+    std::string trim(const std::string& str) {
+        static constexpr const char* whitespace = " \t\r\n";
+        const size_t start = str.find_first_not_of(whitespace);
+        if (start == std::string::npos) {
+            return "";
         }
-
-        tokens.emplace_back(std::string{i_start, i_start + next_idex});
-        i_start += next_idex + 1; // slip to start of next token
+        return str.substr(start, str.find_last_not_of(whitespace) - start + 1);
     }
 
-/// split to key '=' val
-    for (const auto &str: tokens) {
-        static constexpr const char *param_delimiter = "=";
-        const size_t idex = str.find(param_delimiter);
+    //! split by delimiter, ignoring empty tokens
+    std::vector<std::string> split(const std::string& str, const std::string& delimiter) {
+        std::vector<std::string> tokens;
+        size_t start = 0;
+        while (start <= str.size()) {
+            const size_t end = std::min(str.find(delimiter, start), str.size());
+            if (auto token = trim(str.substr(start, end - start)); !token.empty()) {
+                tokens.emplace_back(std::move(token));
+            }
+            start = end + delimiter.size();
+        }
+        return tokens;
+    }
+
+    bool parse_int(const std::string& str, int min, int max, int& o_value) {
+        int value{};
+        const auto [ptr, err] = std::from_chars(str.data(), str.data() + str.size(), value);
+        if (err != std::errc{} || ptr != str.data() + str.size() || value < min || value > max) {
+            return false;
+        }
+        o_value = value;
+        return true;
+    }
+} // namespace
+
+mantis::errors::error_code mantis::params::msdr_params::from_str(const std::string& args,
+                                                                 params::msdr_params& new_params,
+                                                                 const std::string& delimiter) {
+    if (delimiter.empty()) {
+        utils::perror("Args delimiter can't be empty");
+        return errors::error_code::INVALID_ARGUMENT;
+    }
+
+    msdr_params parsed = new_params; // only update new_params if everything is valid
+
+    for (const auto& token : split(args, delimiter)) {
+        const size_t idex = token.find('=');
         if (idex == std::string::npos) {
-            utils::perror("Missing Value for arg: " + str);
+            utils::perror("Missing Value for arg: " + token);
             return errors::error_code::INVALID_ARGUMENT;
         }
 
-        std::string name = str.substr(0, idex);
-        std::string val = str.substr(idex + 1, str.size());
+        const std::string name = trim(token.substr(0, idex));
+        const std::string val = trim(token.substr(idex + 1));
 
 /// if the argument given is one of the msdr params, set it
-#define PARAM(param, default_val) if(#param == name) {new_params.param = val; continue; }
+#define PARAM(param, default_val)                                                                                      \
+    if (#param == name) {                                                                                              \
+        parsed.param = val;                                                                                            \
+        continue;                                                                                                      \
+    }
         MSDR_SEARCH_PARAMS
         MSDR_CONFIG_PARAMS
 #undef PARAM
+
+        bool valid = true;
+        if (name == "filename") {
+            parsed.filename = val;
+        } else if (name == "host") {
+            parsed.socket_params.host = val;
+        } else if (name == "port") {
+            valid = parse_int(val, 1, 65535, parsed.socket_params.port);
+        } else if (name == "socket_type") {
+            valid = parse_int(val, SOCK_STREAM, SOCK_DGRAM, parsed.socket_params.type);
+        } else if (name == "tx_channel_count") {
+            valid = parse_int(val, 0, MAX_VIRTUAL_CHANNELS, parsed.tx_channel_count);
+        } else if (name == "rx_channel_count") {
+            valid = parse_int(val, 0, MAX_VIRTUAL_CHANNELS, parsed.rx_channel_count);
+        } else {
+            utils::pwarn("Ignoring unknown arg: " + name);
+        }
+
+        if (!valid) {
+            utils::perror("Invalid value for arg " + name + ": " + val);
+            return errors::error_code::INVALID_ARGUMENT;
+        }
     }
+
+    new_params = parsed;
     return errors::error_code::SUCCESS;
 }
 
 #ifdef M_UHD
 
-mantis::params::msdr_params
-mantis::params::msdr_params::from_uhd_device_addr(uhd::device_addr_t address, const msdr_params &original) {
+mantis::params::msdr_params mantis::params::msdr_params::from_uhd_device_addr(uhd::device_addr_t address,
+                                                                              const msdr_params& original) {
     msdr_params updated{};
 
-#define PARAM(param, default_val) updated.param = address[#param];
+#define PARAM(param, default_val) updated.param = address.get(#param, "");
     MSDR_SEARCH_PARAMS
 #undef PARAM
 
@@ -108,8 +162,8 @@ mantis::params::msdr_params::from_uhd_device_addr(uhd::device_addr_t address, co
 #endif
 
 namespace mantis::params {
-    std::ostream &operator<<(std::ostream &stream, const mantis::params::msdr_params &params) {
-        std::cout << "Device Info: \n";
+    std::ostream& operator<<(std::ostream& stream, const mantis::params::msdr_params& params) {
+        stream << "Device Info: \n";
 #define PARAM(param, default_val) stream << "\t" << #param << ": " << params.param << "\n";
         MSDR_SEARCH_PARAMS
 #undef PARAM
@@ -119,4 +173,4 @@ namespace mantis::params {
 #undef PARAM
         return stream;
     }
-}
+} // namespace mantis::params

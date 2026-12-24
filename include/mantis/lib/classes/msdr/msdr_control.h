@@ -8,7 +8,8 @@ namespace mantis::go {
      * TODO: may need to make this CRTP for each sdr type
      *
      */
-    class control {
-        using sptr = std::shared_ptr<control>;
+    class msdr_control {
+      public:
+        using sptr = std::shared_ptr<msdr_control>;
     };
 } // namespace mantis::go

@@ -4,34 +4,21 @@
 
 #include "mantis/detail/driver_impl/uhd/supported_device_types/x400.h"
 #include "mantis/detail/driver_impl/uhd/utilities/uhd_utils.h"
+#include <algorithm>
 
-
-mantis::go::msdr::sptr mantis::supported_devices::x400::make(uhd::device_addr_t address, params::msdr_params &params) {
+mantis::go::msdr::sptr mantis::supported_devices::x400::make(uhd::device_addr_t address, params::msdr_params& params) {
     auto usrp = driver_impl::uhd_i::init(address, params);
 
-    go::msdr::sptr msdr = std::make_shared<go::msdr>(params);
-    driver_impl::uhd_i::initialize_tx_channels_independent(params, usrp, msdr->get_tx_channels(), address);
-    driver_impl::uhd_i::initialize_rx_channels_independent(params, usrp, msdr->get_rx_channels(), address);
-
-    return msdr;
+    return driver_impl::uhd_i::make_msdr(usrp, address, params);
 }
 
+const std::vector<double> mantis::supported_devices::x400::valid_mcrs = {250e6, 245.76e6};
 
-std::vector<double> mantis::supported_devices::x400::valid_mcrs = {250e6, 245.76e6};
+mantis::errors::error_code mantis::supported_devices::x400::validate(const params::msdr_params& params) {
 
-mantis::errors::error_code mantis::supported_devices::x400::validate( const params::msdr_params& params) {
-
-    // validate MCR
-    bool is_mcr_valid = false;
-    double requested_mcr = params.master_clock_rate.empty() ? 250e6 : std::stod(params.master_clock_rate); // use 250Mhz as default
-    for (const auto &mcr: x400::valid_mcrs) {
-        if (mcr == requested_mcr) {
-            is_mcr_valid = true;
-            break;
-        }
-    }
-
-    if (!is_mcr_valid) {
+    const auto requested_mcr = driver_impl::uhd_i::parse_mcr(params, 250e6); // use 250MHz as default
+    if (!requested_mcr.has_value() ||
+        std::find(x400::valid_mcrs.begin(), x400::valid_mcrs.end(), *requested_mcr) == x400::valid_mcrs.end()) {
         return errors::error_code::INVALID_MCR;
     }
 

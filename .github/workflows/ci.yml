@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a new push makes previous runs of the same PR irrelevant
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: virtual only
+            packages: ""
+            drivers: Virtual Only
+          - name: uhd
+            packages: libuhd-dev
+            drivers: uhd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          build-essential cmake python3-dev python3-pybind11 pybind11-dev
+          libboost-program-options-dev nlohmann-json3-dev catch2
+          ${{ matrix.packages }}
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE=/usr/bin/python3 \
+            -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+          cmake --build build -j "$(nproc)"
+      - name: Check drivers # cmake silently skips UHD if it isn't found
+        run: test "$(./build/mantis --drivers_list)" = "${{ matrix.drivers }}"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  build-macos:
+    name: build macos (${{ matrix.name }})
+    runs-on: macos-15 # apple silicon
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: virtual only
+            packages: ""
+            drivers: Virtual Only
+          - name: uhd
+            packages: uhd
+            drivers: uhd
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install cmake nlohmann-json boost catch2 python pybind11 ${{ matrix.packages }}
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$(brew --prefix)/bin/python3" \
+            -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+          cmake --build build -j "$(getconf _NPROCESSORS_ONLN)"
+      - name: Check drivers and architecture
+        run: |
+          test "$(./build/mantis --drivers_list)" = "${{ matrix.drivers }}"
+          test "$(lipo -archs build/mantis)" = arm64
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install # there is no ldconfig, so make sure that the binary finds the library
+        run: |
+          cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" -DPYTHON=OFF
+          cmake --build build -j "$(getconf _NPROCESSORS_ONLN)"
+          HOME="$RUNNER_TEMP" cmake --install build
+          "$RUNNER_TEMP/prefix/bin/mantis" --version
+
+  build-python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          build-essential cmake nlohmann-json3-dev libuhd-dev libboost-dev
+          python3-dev python3-pip python3-venv
+      - name: Install
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install .
+      - name: Test
+        working-directory: / # make sure that the installed package is the one being tested
+        run: '"$RUNNER_TEMP/venv/bin/python" -m unittest discover -v -s "$GITHUB_WORKSPACE/tests/python"'
+
+  build-python-macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          brew install cmake nlohmann-json python
+          "$(brew --prefix)/bin/python3" -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install .
+      - name: Test
+        working-directory: /
+        run: '"$RUNNER_TEMP/venv/bin/python" -m unittest discover -v -s "$GITHUB_WORKSPACE/tests/python"'
+
+  build-docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build . -t "mantis:$GITHUB_SHA"
+      - name: Check drivers
+        run: test "$(docker run --rm --entrypoint mantis "mantis:$GITHUB_SHA" --drivers_list)" = uhd

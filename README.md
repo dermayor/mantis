@@ -2,6 +2,31 @@
 
 SDR Driver Abstraction Library
 
+Architecture diagrams are found in [docs/architecture](docs/architecture/README.md)
+
+## Building
+
+```bash
+cmake -S . -B build -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+| Option           | Default | Description                                             |
+|------------------|---------|---------------------------------------------------------|
+| PYTHON           | OFF     | build the python bindings (requires pybind11)           |
+| COMPILE_EXAMPLES | OFF     | build the C++ examples                                  |
+| MANTIS_TESTS     | OFF     | build the tests (requires Catch2 3)                     |
+| MANTIS_TUI       | OFF     | build mantis-tui. Downloads FTXUI if it isn't installed |
+| MANTIS_WERROR    | ON      | treat warnings as errors                                |
+| MANTIS_NATIVE    | ON      | optimize for the building machine. OFF when using pip   |
+
+UHD support is enabled if UHD is found.
+
+Supported on Linux and on Apple Silicon Macs. Intel Macs may work, but aren't tested.
+
+On macOS, see [the install guide](#macos-apple-silicon) for the dependencies.
+
 ## Library Install Instructions
 
 ### Ubuntu
@@ -22,6 +47,59 @@ curl -fsSL https://raw.githubusercontent.com/dermayor/mantis/refs/heads/main/scr
 
 ```
 
+### macOS (Apple Silicon)
+
+1. Install the Xcode command line tools, and [Homebrew](https://brew.sh):
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. From the directory of the project, build it (including mantis-tui and the python bindings) and run
+   the tests. This installs the missing dependencies, but not mantis
+   itself:
+
+   ```bash
+   bash scripts/install_local.sh python test build-only
+   ```
+
+3. Install to `/usr/local`, which asks for your password. `python` is for the python bindings, and `uhd` for USRP support.
+   Leave out what you don't need. mantis-tui is always included:
+
+   ```bash
+   bash scripts/install_local.sh python uhd
+   ```
+
+4. Check that it works:
+
+   ```bash
+   mantis --find
+   ```
+
+   ```bash
+   mantis-tui
+   ```
+
+   ```bash
+   "$(brew --prefix)/bin/python3" -c "import mantis; print(mantis.__version__)"
+   ```
+
+To use the bindings in a virtual environment instead, run `pip install .` inside of it (requires python 3.12 or newer).
+
+The script prints the packages it installed, and the command which removes them. To install the dependencies on your own:
+
+```bash
+brew install cmake nlohmann-json boost
+brew install uhd              # optional, for USRPs
+brew install python pybind11  # for -DPYTHON=ON
+brew install catch2           # for -DMANTIS_TESTS=ON
+```
+
+### From local source
+
+`scripts/install_local.sh` installs the source it is a part of instead of downloading it, on both Ubuntu and macOS. See
+`--help` for its options.
+
 ## Steps for adding support for another driver
 
 1. Add support in the project's cmake
@@ -29,21 +107,75 @@ curl -fsSL https://raw.githubusercontent.com/dermayor/mantis/refs/heads/main/scr
     - If the package is found:
         - add a compile flag indicating so (example M_UHD)
         - append the driver library to the variable MANTIS_DRIVER_LIBS var
-        - append the src/driver_impl/<new_driver>/*.cpp files to the SOURCE_FILES var
-        - add an install() function in the cmake that installs the include/driver_impl/<new_driver> directory to
+        - append the src/detail/driver_impl/<new_driver>/*.cpp files to the SOURCE_FILES var
+        - add an install() function in the cmake that installs the include/mantis/detail/driver_impl/<new_driver> directory to
           include/mantis/detail/driver_impl/
 
 2. Create 2 new directories:
-    - include/driver_impl/<new_driver>/ and src/dirver_impl/<new_driver> where you will store your .h and .cpp files
+    - include/mantis/detail/driver_impl/<new_driver>/ and src/detail/driver_impl/<new_driver> where you will store your .h and .cpp files
       respectively
 
-3. Implement the interfaces found in include/lib/driver_specific/interfaces and metadata conversion functions for your
+3. Implement the interfaces found in include/mantis/lib/driver_specific/interfaces (including i_stream_factory, which
+   creates streams once channels are taken) and metadata conversion functions for your
    new driver. This can be done however you like, but it is recommended you use the uhd implementation as a reference
 
 4. Add your <new_driver>_device_finder to the device_managers init_internal and find functions. Use the uhd version as
    an example.
 
-5.Your new driver should be ready to go!
+5. Your new driver should be ready to go!
+
+## Channels and pipes
+
+All channels of an SDR are available once it is initialized. They can be used in two ways, and at the same time:
+
+- **On their own**, using `get_tx_channel` / `get_rx_channel`. Each one is independent.
+- **Together, in a pipe**, using `open_pipe`. The pipe sends or receives on all of its channels at once, and keeps them
+  aligned. Its channels can be configured one by one, but only the pipe can stream.
+
+A channel is free again once no one holds it, or the pipe it belongs to. Taking channels never affects those in use.
+
+```cpp
+mantis::params::pipe_init_params pipe_params;
+pipe_params.source_params = params;
+pipe_params.tx_chan_num = 1;
+pipe_params.rx_chan_num = 2; // or rx_channels = {0, 1} for specific ones
+auto [err, pipe] = mantis::open_pipe(pipe_params);
+
+pipe->set_rx_rate(1e6);
+pipe->start(); // receive continuously
+size_t received = pipe->receive<std::complex<float>>({buff_0, buff_1}, num_samples, metadata);
+pipe->stop();
+```
+
+In python `pipe.receive(buffer, metadata)` and `pipe.send(buffer, metadata)` take an array of shape (channels, samples).
+
+### Continuous receive
+
+Without `start()` every `receive` asks the SDR for a separate block, and whatever arrives between two calls is lost. After
+`start()` consecutive calls return consecutive samples. If they aren't received fast enough the metadata's code is
+`OVERFLOW`. Both channels and pipes have `start` and `stop`.
+
+### B200 series
+
+- Both rx channels of a b210 share an LO, and so do both tx channels. Two channels of the same direction can therefore only
+  be used **in a pipe**, otherwise `SHARED_LO_IN_USE` is returned. 1 tx and 1 rx channel can be used on their own.
+- Tuning one channel of a pipe also tunes the one it shares an LO with. This is up to the user, mantis doesn't check it.
+- **All channels share the master clock**, and it is up to the user not to change it while something is streaming. Unless
+  `master_clock_rate` is given UHD chooses it automatically, so it may change whenever a rate is set *or a channel is
+  taken*. It also has to fit the rates of all channels at once, including ones that were used earlier, so a rate may not be
+  reachable: check what `set_rate` returns. Set `master_clock_rate` to prevent all of this. 2 channels in the same direction allow up to 30.72e6.
+- UHD can't run exactly 3 channels. For 1 tx + 2 rx or 2 tx + 1 rx mantis also turns on the 4th one, which is then
+  **dead**: no one can use or control it. A dead tx channel transmits zeros with minimum gain, so some LO leakage is
+  possible. If the 4th channel can't be added, since its partner is already streaming on its own, the result is
+  `UNSUPPORTED_CHANNEL_LAYOUT`.
+
+`pipe->get_dead_tx_channels()` / `get_dead_rx_channels()` tell which channels are dead, and `get_channel_usage(params)` what
+every channel of an SDR is used for: `FREE`, `SINGLE`, `PIPE` or `DEAD`.
+
+A virtual SDR with `type=b200` has the same rules, which is useful for testing without one.
+
+To check all of this on a real SDR, build the examples and run `multi_channel_check`. It looks for lost samples, and only
+receives unless `--tx` is passed.
 
 ## Virtual Functionality
 
@@ -51,13 +183,25 @@ curl -fsSL https://raw.githubusercontent.com/dermayor/mantis/refs/heads/main/scr
   FORCE_VIRTUAL flags in the mantis-config.json file
 - Virtual sdrs operate in 2 modes: file and socket. It is important to note that file always overrides, so if you input
   both a file path and a network host the channel will default to file mode
+- Virtual sdrs have 1 tx and 1 rx channel, unless tx_channel_count/rx_channel_count are set in the params
+- Socket/file can be chosen per sdr using the params filename, host, port and socket_type, which can also be given in an
+  args string, i.e. "filename=/tmp/a.32fc" or "host=127.0.0.1;port=1234"
 - File Behavior:
-  - Tx: Will open file (params.virtual_msdr_params.filename (or BASE_FILENAME_tx_channel_<channel_num>_init_<
-      curr_sdr_init>.FILE_EXTENSION
-  - Rx: Will open file (params.virtual_msdr_params.filename (or BASE_FILENAME_rx_channel_<channel_num>_init_<
-      curr_sdr_init>.FILE_EXTENSION. It is important that this file exists BEFORE the system starts up
+  - Tx: will open params.filename (or
+    BASE_FILENAME_tx_channel_<channel_num>_init_<curr_sdr_init>.FILE_EXTENSION) on the first send, overwriting it
+  - Rx: will open params.filename (or
+    BASE_FILENAME_rx_channel_<channel_num>_init_<curr_sdr_init>.FILE_EXTENSION), and loop over it. If it doesn't exist
+    yet, opening it is attempted again on every receive
+  - If there is more than one channel in the same direction, _<tx/rx>_channel_<channel_num> is added to params.filename
 - Socket Behavior:
-  - Tx/Rx: will open a socket of type SOCKET_MODE and attempt to bind/connect _AT CHANNEL CONSTRUCTION TIME_ on DEFAULT_VIRTUAL_HOST at port DEFAULT_VIRTUAL_PORT++, these can be overridden with the params.socket_params fields before channel creation  
+  - Tx/Rx: will open a socket of type SOCKET_TYPE and attempt to bind/connect _AT CHANNEL CONSTRUCTION TIME_ on
+    DEFAULT_VIRTUAL_HOST at port DEFAULT_VIRTUAL_PORT++, these can be overridden with the params.socket_params fields
+    before channel creation
+  - If Tx couldn't connect, it will try again on every send. Rx accepts clients on receive. Neither blocks for longer than
+    the timeout in the metadata, so users must check how many samples were actually sent/received
+  - UDP datagrams are up to 64000 bytes, or 9216 on macOS (its default limit)
+  - If there is more than one channel in the same direction, channel_num is added to params.socket_params.port
+- Time is the system (unix) time. Scheduled sends/receives which are late print "L" but still go through
 
 ## Installed Binaries
 
@@ -66,6 +210,22 @@ A full library install will install the "mantis" binary for your convenience.
 Functionality includes finding devices, tx/rx from/to a file, and transmitting a cw.
 Run ```mantis --help``` for more details.
 
+## Terminal UI
+
+`mantis-tui` (built with `-DMANTIS_TUI=ON`) finds devices, streams from/to a file, and edits the config file.
+
+- F2 scan, F3 switch between hardware only / hardware + virtual / virtual only, F4 config, F5 start/stop, q quit
+- Macs may need fn to be held for the F keys
+- Tab or up/down move between fields. Enter on a file field opens a file browser
+- Numbers may have a k/M/G suffix, i.e. 2.4G
+- Anything virtual is magenta and says VIRTUAL. A real device which can't be opened is an error, it never falls back to a
+  virtual one
+- Several channels can be streamed together, i.e. `0,1`. When receiving each one gets a file of its own (`data_ch0.fc32`), and
+  when transmitting they all send the same file. While streaming, all ports of the device are shown along with their state
+- `mantis-tui --no-virtual` never uses virtual SDRs, whatever the config says
+- "Virtual file" is what the virtual SDR itself reads from (rx) or writes to (tx). Leave it empty to use the config
+- Virtual SDRs are slowed down to the sample rate
+
 ## Examples
 
 Examples in both c++ and python can be found in the examples dir
@@ -73,15 +233,17 @@ Examples in both c++ and python can be found in the examples dir
 ## Config File
 
 Mantis has a JSON config file, mantis-config.json which installs to ~/.config/mantis/
-Users may define a different config file path with the MANTIS_CONFIG_FILE env var
+Users may define a different config file path with the MANTIS_CONFIG_FILE env var. If it isn't set and there is no config
+file in the default path, default values are used.
+Installing does not overwrite an existing config file
 
 ### Options
 
 - ALLOW_VIRTUAL (bool): allow use of virtual msdrs
-- FORCE_VIRTUAL (bool): force the use of virtual msdrs even when physical sdrs are attached
-- USE_CONFIG_MSDRS (bool): allow the use of the msdrs defined in the VIRTUAL_MSDRS section of the json (detailed bellow)
+- FORCE_VIRTUAL (bool): force the use of virtual msdrs even when physical sdrs are attached. Requires ALLOW_VIRTUAL
+- USE_CONFIG_MSDRS (bool): allow the use of the msdrs defined in the VIRTUAL_MSDRS section of the json (detailed below)
 - DEFAULT_VIRTUAL_TX_MODE (str, "SOCKET" or "FILE"): defines default virtual tx channel mode
-- DEFAULT_VIRTUAL_RX_MODE (str, "SOCKET" or "FILE"): defines default virtual tx channel mode
+- DEFAULT_VIRTUAL_RX_MODE (str, "SOCKET" or "FILE"): defines default virtual rx channel mode
 - DEFAULT_VIRTUAL_HOST (str, ip -- i.e. "0.0.0.0"): defines default host for virtual rx/tx socket channels
 - BASE_FILENAME (str): the base filename for all default virtual rx/tx channels. If filename is not provided in the
   params themselves, file format is BASE_FILENAME_<rx/tx>\_channel_\<channe_num>\_init_\<sdr_init>\.FILE_EXTENSION
@@ -96,7 +258,7 @@ Users may define a different config file path with the MANTIS_CONFIG_FILE env va
 - OTW_SDR_FORMAT (str): defines the over the wire data format, i.e. "sc16"
 - SOCKET_TYPE (int, 1 or 2): defines the socket type. 1 for TCP, 2 for UDP
 - VIRTUAL_MSDRS (list of jsons): declare custom virtual sdrs. These will be created at device_manager startup. more
-  details bellow
+  details below
 
 #### VIRTUAL_MSDRS
 

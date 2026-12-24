@@ -15,13 +15,13 @@
     CONFIG_VAR(DEFAULT_VIRTUAL_TX_MODE, std::string, "FILE")                                                           \
     CONFIG_VAR(BASE_FILENAME, std::string, "mantis")                                                                   \
     CONFIG_VAR(DEFAULT_VIRTUAL_RX_MODE, std::string, "FILE")                                                           \
-    CONFIG_VAR(DEFAULT_VIRTUAL_HOST, std::string, "")                                                                  \
+    CONFIG_VAR(DEFAULT_VIRTUAL_HOST, std::string, "0.0.0.0")                                                           \
     CONFIG_VAR(DEFAULT_VIRTUAL_PORT, int, 7777)                                                                        \
     CONFIG_VAR(SOCKET_TYPE, int, 2)                                                                                    \
     CONFIG_VAR(FILE_EXTENSION, std::string, ".bin")                                                                    \
     CONFIG_VAR(MONITOR_THREAD_SLEEP_TIME, int, 200)                                                                    \
     CONFIG_VAR(RECONNECTION_THREAD_SLEEP_TIME, int, 500)                                                               \
-    CONFIG_VAR(CPU_SAMPLE_FORMAT, std::string, "32fc")                                                                 \
+    CONFIG_VAR(CPU_SAMPLE_FORMAT, std::string, "fc32")                                                                 \
     CONFIG_VAR(OTW_SDR_FORMAT, std::string, "sc16")
 
 namespace mantis::config {

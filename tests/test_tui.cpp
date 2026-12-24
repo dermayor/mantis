@@ -1,0 +1,240 @@
+#include "../tui/settings.h"
+#include "../tui/stream.h"
+#include "test_utils.h"
+#include <catch2/catch_test_macros.hpp>
+#include <mantis/detail/utilities/exceptions.h>
+#include <mantis/mantis.h>
+#include <nlohmann/json.hpp>
+
+using namespace mantis;
+using namespace mantis::tui;
+using state = stream_stats::state;
+
+static constexpr const char* CONFIG = R"({"ALLOW_VIRTUAL": true, "FORCE_VIRTUAL": true, "CUSTOM": {"b": 1, "a": 2}})";
+
+//! options for a virtual SDR. The user's file is dir/file, the one of the SDR is virtual_file
+static stream_options make_options(const temp_dir& dir, direction dir_, const std::string& virtual_file) {
+    stream_options options{.device = scan(virtual_mode::VIRTUAL_ONLY).back(), .direction = dir_};
+    options.device.params.filename = virtual_file;
+    options.filename = dir / "file";
+    return options;
+}
+
+//! wait up to 5 seconds. returns whether the condition was met
+template <typename Condition> static bool wait_until(Condition condition) {
+    for (int i = 0; i < 500 && !condition(); i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return condition();
+}
+
+//! wait for the stream to end by itself
+static stream_stats finish(stream& stream) {
+    REQUIRE(wait_until([&]() { return stream.get_stats().current == state::IDLE; }));
+    return stream.get_stats();
+}
+
+TEST_CASE("tui numbers") {
+    CHECK(parse_number("2.4G") == 2.4e9);
+    CHECK(parse_number(" 100 k") == 100e3);
+    CHECK(parse_number("10M") == 10e6);
+    CHECK(parse_number("1e6") == 1e6);
+    CHECK(parse_number("0") == 0.0);
+    for (const char* bad : {"", "M", "-1", "1x", "nan", "inf", "1 2 x", "1MM"}) {
+        CHECK_FALSE(parse_number(bad).has_value());
+    }
+}
+
+TEST_CASE("tui tx from file") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    const std::string content(80000, 'a');
+    write_file(dir / "file", content + "abc"); // partial sample is dropped
+
+    stream stream;
+    for (int i = 0; i < 3; i++) { // device is released every time
+        auto options = make_options(dir, direction::TX, dir / "sdr");
+        const auto begin = std::chrono::steady_clock::now();
+        options.rate = 100e3;
+        REQUIRE(stream.start(options));
+        CHECK_FALSE(stream.start(options));
+        const auto stats = finish(stream);
+        CHECK(stats.error.empty());
+        CHECK(stats.is_virtual);
+        CHECK(stats.samples == 10000);
+        CHECK(stats.progress > 0.99);
+        CHECK(std::chrono::steady_clock::now() - begin >= std::chrono::milliseconds(95)); // paced
+        CHECK(read_file(dir / "sdr") == content);
+        CHECK(get_connected().empty());
+    }
+}
+
+TEST_CASE("tui rx to file") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    write_file(dir / "sdr", std::string(8000, 'a'));
+
+    stream stream;
+    auto options = make_options(dir, direction::RX, dir / "sdr");
+    options.rate = 100e3;
+    REQUIRE(stream.start(options));
+    REQUIRE(wait_until([&]() { return stream.get_stats().samples > 10000; }));
+    stream.request_stop();
+    const auto stats = finish(stream);
+    CHECK(stats.error.empty());
+    CHECK(read_file(dir / "file").size() == stats.bytes);
+    CHECK(stats.samples < 100000);
+}
+
+TEST_CASE("tui repeats, and stops while waiting for a peer") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    write_file(dir / "file", std::string(800, 'a'));
+
+    stream stream;
+    auto options = make_options(dir, direction::TX, dir / "sdr");
+    options.repeat = true;
+    REQUIRE(stream.start(options));
+    REQUIRE(wait_until([&]() { return stream.get_stats().samples > 1000; }));
+    stream.request_stop();
+    CHECK(finish(stream).error.empty());
+
+    options.device.params.filename = "";
+    config::DEFAULT_VIRTUAL_TX_MODE = "SOCKET";
+    config::SOCKET_TYPE = SOCK_STREAM;
+    config::DEFAULT_VIRTUAL_HOST = "127.0.0.1";
+    config::DEFAULT_VIRTUAL_PORT = get_free_port();
+    REQUIRE(stream.start(options));
+    REQUIRE(wait_until([&]() { return stream.get_stats().current == state::RUNNING; }));
+    stream.request_stop();
+    CHECK(finish(stream).samples == 0);
+}
+
+TEST_CASE("tui stream failures") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    stream stream;
+    const auto get_error = [&](const stream_options& options) {
+        REQUIRE(stream.start(options));
+        const auto error = finish(stream).error;
+        CHECK(get_connected().empty());
+        return error;
+    };
+    auto options = make_options(dir, direction::TX, dir / "sdr");
+    CHECK_FALSE(get_error(options).empty()); // no such file
+    write_file(options.filename, "abc");
+    CHECK_FALSE(get_error(options).empty()); // no samples
+
+    // would overwrite the user's file with itself
+    write_file(options.filename, std::string(800, 'a'));
+    options.device.params.filename = dir / "./file";
+    CHECK_FALSE(get_error(options).empty());
+    options.direction = direction::RX;
+    CHECK_FALSE(get_error(options).empty());
+    CHECK(read_file(options.filename).size() == 800);
+
+    options.filename = dir / "missing/file";
+    CHECK_FALSE(get_error(options).empty());
+}
+
+TEST_CASE("tui never replaces hardware with virtual") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    write_file(dir / "file", std::string(800, 'a'));
+
+    stream stream;
+    stream_options options{.direction = direction::TX, .filename = dir / "file"};
+    options.device.params.serial = "no such device";
+    REQUIRE(stream.start(options));
+    CHECK_FALSE(finish(stream).error.empty());
+    CHECK(get_connected().empty());
+    CHECK(config::ALLOW_VIRTUAL); // restored
+    CHECK(config::FORCE_VIRTUAL);
+}
+
+TEST_CASE("tui settings") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    const std::string path = dir / "config.json";
+    auto values = load_settings(path);
+    const auto get = [&](const std::string& name) -> setting& {
+        for (auto& value : values) {
+            if (value.name == name) {
+                return value;
+            }
+        }
+        throw std::runtime_error(name);
+    };
+    CHECK(get("ALLOW_VIRTUAL").flag);
+    CHECK(get("SOCKET_TYPE").text == "2");
+
+    get("SOCKET_TYPE").text = "1";
+    get("BASE_FILENAME").text = "base \"quoted\"";
+    save_settings(values, path);
+    CHECK(config::SOCKET_TYPE == 1);
+    const auto saved = nlohmann::ordered_json::parse(read_file(path));
+    CHECK(saved["BASE_FILENAME"] == "base \"quoted\"");
+    CHECK(saved["CUSTOM"].dump() == R"({"b":1,"a":2})"); // unknown fields are kept
+    CHECK(saved.begin().key() == "ALLOW_VIRTUAL");
+
+    const auto before = read_file(path);
+    for (const char* bad : {"", "x", "1.5", "7"}) {
+        get("SOCKET_TYPE").text = bad;
+        CHECK_THROWS_AS(save_settings(values, path), mantis::runtime_error);
+    }
+    CHECK(read_file(path) == before);
+    CHECK(config::SOCKET_TYPE == 1);
+
+    get("SOCKET_TYPE").text = "2";
+    save_settings(values, dir / "new/config.json"); // doesn't have to exist
+    CHECK(load_settings(dir / "new/config.json").size() == values.size());
+
+    write_file(path, "{broken");
+    CHECK_THROWS_AS(save_settings(values, path), mantis::runtime_error); // don't destroy it
+    CHECK(read_file(path) == "{broken");
+}
+
+TEST_CASE("tui channels") {
+    CHECK(parse_channels("0") == std::vector<size_t>{0});
+    CHECK(parse_channels("1, 0") == std::vector<size_t>{1, 0});
+    for (const char* bad : {"", ",", "0,", "0,0", "-1", "0.5", "a"}) {
+        CHECK_FALSE(parse_channels(bad).has_value());
+    }
+    CHECK(get_rx_files("/a/b.fc32", {3}) == std::vector<std::string>{"/a/b.fc32"});
+    CHECK(get_rx_files("/a/b.fc32", {0, 1}) == std::vector<std::string>{"/a/b_ch0.fc32", "/a/b_ch1.fc32"});
+}
+
+TEST_CASE("tui rx from several channels") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    write_file(dir / "sdr_rx_channel_0", std::string(8000, 'a'));
+    write_file(dir / "sdr_rx_channel_1", std::string(8000, 'b'));
+
+    stream stream;
+    auto options = make_options(dir, direction::RX, dir / "sdr");
+    options.channels = {0, 1};
+    REQUIRE(stream.start(options));
+    REQUIRE(wait_until([&]() { return stream.get_stats().samples > 0; }));
+    CHECK(stream.get_stats().ports.rx == std::vector{channel_usage::PIPE, channel_usage::PIPE});
+    stream.request_stop();
+    const auto stats = finish(stream);
+    CHECK(stats.error.empty());
+    CHECK(stats.bytes == stats.samples * 16);
+    CHECK(read_file(dir / "file_ch0") == std::string(stats.samples * 8, 'a'));
+    CHECK(read_file(dir / "file_ch1") == std::string(stats.samples * 8, 'b'));
+}
+
+TEST_CASE("tui tx on several channels") {
+    temp_dir dir;
+    use_config(dir, CONFIG);
+    const std::string content(8000, 'a');
+    write_file(dir / "file", content);
+
+    stream stream;
+    auto options = make_options(dir, direction::TX, dir / "sdr");
+    options.channels = {0, 1};
+    REQUIRE(stream.start(options));
+    CHECK(finish(stream).error.empty());
+    CHECK(read_file(dir / "sdr_tx_channel_0") == content);
+    CHECK(read_file(dir / "sdr_tx_channel_1") == content);
+}

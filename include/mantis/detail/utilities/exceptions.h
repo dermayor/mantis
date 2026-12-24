@@ -6,17 +6,15 @@
 #define MANTIS_EXCEPTIONS_H
 
 #include <mantis/config.h>
-#include <exception>
+#include <stdexcept>
 #include <string>
 
 namespace mantis {
-    //! General purpose runtime_error for mantis. All normal operations should be caught and handled with an error code, this is for fatal errors
-    class MANTIS_API runtime_error : public std::exception {
-    public:
-        explicit runtime_error(std::string what = "");
-        [[nodiscard]] const char *what() const noexcept override;
-    private:
-        const std::string message;
+    //! General purpose runtime_error for mantis. All normal operations should be caught and handled with an error code,
+    //! this is for fatal errors
+    class MANTIS_API runtime_error : public std::runtime_error {
+      public:
+        explicit runtime_error(const std::string& what = "");
     };
-}
-#endif //MANTIS_EXCEPTIONS_H
+} // namespace mantis
+#endif // MANTIS_EXCEPTIONS_H

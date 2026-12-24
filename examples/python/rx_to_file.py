@@ -1,10 +1,11 @@
 import mantis
 from mantis import errors as me
-from mantis import utils as mu
 import argparse
 import numpy as np
 
-RX_BUFF_SIZE = 1e5
+mu = mantis.detail.utils
+
+RX_BUFF_SIZE = 96000
 THRESHOLD = 1e-6
 
 
@@ -27,7 +28,7 @@ def main():
         "--filename",
         type=str,
         default=None,
-        help="absolute path of the file to transmit",
+        help="absolute path of the file to write to",
     )
 
     parser.add_argument("--freq", type=float, default=100e6, help="frequency in [Hz]")
@@ -37,7 +38,7 @@ def main():
         "--lo",
         type=float,
         default=None,
-        help="lo offset freq [Hz] By default will allow SDR lib to choose most fitting lo",
+        help="absolute lo freq [Hz]. By default will allow SDR lib to choose most fitting lo",
     )
     parser.add_argument("-c", "--channel_num", type=int, default=0, help="channel num")
     parser.add_argument(
@@ -53,8 +54,6 @@ def main():
     if args.filename is None:
         mu.perror("Please provide a file to receive into")
         return
-
-    d_manager = mantis.device_manager.get_instance()
 
     err, params = mantis.msdr_params.from_str(args.args)
     if err != me.error_code.SUCCESS:
@@ -75,13 +74,13 @@ def main():
     lo = args.lo
 
     # init sdr
-    err = d_manager.init(1, params)
+    err = mantis.init(1, params)
     if err != me.error_code.SUCCESS:
         mu.perror("Could not init relevant SDR: " + me.mantis_errno(err))
         return
 
     # acquire channel
-    err, rx_channel = d_manager.get_rx_channel(params, channel_num)
+    err, rx_channel = mantis.get_rx_channel(params, channel_num)
     if err != me.error_code.SUCCESS:
         mu.perror("Failed to acquire RX channel: " + me.mantis_errno(err))
         return
@@ -118,24 +117,33 @@ def main():
 
     sample_size = mu.get_sample_size()
 
-    num_samples = int(RX_BUFF_SIZE // sample_size)
+    num_samples = RX_BUFF_SIZE // sample_size
 
-    buff = np.zeros(num_samples, dtype=np.complex64)
+    buff = np.zeros(num_samples, dtype=np.complex64 if sample_size == 8 else np.complex128)
     mv_buff = memoryview(buff).cast("B")
 
     rx_md = mantis.mrx_metadata()
     rx_md.start_of_burst = True
 
     mu.pinfo("Starting Rx to File")
-    with open(args.filename, "wb") as f:
-        while True:
-            if not rx_channel.is_valid():
-                mu.perror("SDR healthcheck failed, channel is no longer valid. shutting down...")
-                break
+    # receive continuously, otherwise samples which arrive between calls to receive are lost
+    err = rx_channel.start()
+    if err != me.error_code.SUCCESS:
+        mu.perror("Failed to start receiving: " + me.mantis_errno(err))
+        return
+    try:
+        with open(args.filename, "wb") as f:
+            while True:
+                if not rx_channel.is_valid():
+                    mu.perror("SDR healthcheck failed, channel is no longer valid. shutting down...")
+                    break
 
-            rx_channel.receive(buff, rx_md)
-            rx_md.has_time_spec = False # reset timespec so we dont schedule the next recv to be in the past
-            f.write(mv_buff)
+                received = rx_channel.receive(buff, rx_md)
+                f.write(mv_buff[: received * sample_size])
+    except KeyboardInterrupt:
+        pass
+    rx_channel.stop()
+
 
 if __name__ == "__main__":
     main()

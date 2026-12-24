@@ -1,23 +1,43 @@
 #include "mantis/detail/driver_impl/virtual/interface_impl/virtual_device_finder.h"
+#include "mantis/detail/utilities/prints.h"
 
-mantis::errors::error_code mantis::driver_impl::virtual_i::virtual_device_finder::init(
-    unsigned int required_num, std::vector<mantis::go::msdr::sptr> &o_initialized_sdrs,
-    const params::msdr_params params) {
+static constexpr int DEFAULT_CHANNEL_COUNT = 1;
 
-    if (required_num == 0) {
-        return errors::error_code::SUCCESS;  // do nothing
+mantis::errors::error_code
+mantis::driver_impl::virtual_i::virtual_device_finder::init(unsigned int required_num,
+                                                            std::vector<mantis::go::msdr::sptr>& o_initialized_sdrs,
+                                                            const params::msdr_params& params) {
+    params::msdr_params virtual_params = params;
+    if (virtual_params.type.empty()) {
+        virtual_params.type = "virtual";
+    }
+    if (virtual_params.tx_channel_count < 0) {
+        virtual_params.tx_channel_count = DEFAULT_CHANNEL_COUNT;
+    }
+    if (virtual_params.rx_channel_count < 0) {
+        virtual_params.rx_channel_count = DEFAULT_CHANNEL_COUNT;
     }
 
-    // since this is a virtual, our initialization should always successful
-    for (unsigned int i = 0; i < required_num; ++i) {
-        // create a virtual msdr with the params
-        mantis::go::msdr::sptr virtual_sdr = std::make_shared<mantis::go::msdr>(params);
-        o_initialized_sdrs.push_back(virtual_sdr);
-        // this->initialized_devices.push_back(virtual_sdr->params);  // TODO consider virtual desired behavior. need to make sure files and sockets arent inited twice
+    std::vector<go::msdr::sptr> new_sdrs; // all or nothing
+    try {
+        for (unsigned int i = 0; i < required_num; ++i) {
+            new_sdrs.emplace_back(std::make_shared<go::msdr>(virtual_params, virtual_params.tx_channel_count,
+                                                             virtual_params.rx_channel_count));
+        }
+    } catch (const std::exception& e) { // bad host, port already in use, etc...
+        utils::perror(std::string("Failed to create virtual SDR: ") + e.what());
+        return errors::error_code::SDR_INIT_FAILURE;
     }
+
+    o_initialized_sdrs.insert(o_initialized_sdrs.end(), new_sdrs.begin(), new_sdrs.end());
     return errors::error_code::SUCCESS;
 }
 
-size_t mantis::driver_impl::virtual_i::virtual_device_finder::get_num_connected_unused(const params::msdr_params& params) {
+std::vector<mantis::params::msdr_params>
+mantis::driver_impl::virtual_i::virtual_device_finder::find_unused(const params::msdr_params&) {
+    return {};
+}
+
+size_t mantis::driver_impl::virtual_i::virtual_device_finder::get_num_connected_unused(const params::msdr_params&) {
     return 0;
 }

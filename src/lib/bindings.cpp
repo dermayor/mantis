@@ -25,6 +25,23 @@ std::pair<mantis::errors::error_code, mantis::go::mrx_channel::sptr>
     return d_man.get_rx_channel(msdr_params, channel_num);
 }
 
+std::pair<mantis::errors::error_code, mantis::go::mpipe::sptr>
+    MANTIS_API mantis::open_pipe(const params::pipe_init_params& init_params) {
+    GET_D_MAN;
+    return d_man.open_pipe(init_params);
+}
+
+std::pair<mantis::errors::error_code, mantis::sdr_usage>
+    MANTIS_API mantis::get_channel_usage(const params::msdr_params& msdr_params) {
+    GET_D_MAN;
+    return d_man.get_channel_usage(msdr_params);
+}
+
+mantis::errors::error_code MANTIS_API mantis::release(const params::msdr_params& msdr_params) {
+    GET_D_MAN;
+    return d_man.release(msdr_params);
+}
+
 std::vector<mantis::params::msdr_params> MANTIS_API mantis::find(params::msdr_params params) {
     GET_D_MAN;
     return d_man.find(params);

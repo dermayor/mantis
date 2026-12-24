@@ -1,7 +1,7 @@
 #pragma once
 
 #include <chrono>
-#include <mantis/lib/classes/time_tag.h>
+#include <type_traits>
 
 #define UNIX_TIME_NOW std::chrono::system_clock::now().time_since_epoch()
 
@@ -13,7 +13,5 @@
 #define UNIX_TIME_NOW_MS_COUNT UNIX_TIME_NOW_MS.count()
 #define UNIX_TIME_NOW_US_COUNT UNIX_TIME_NOW_US.count()
 
-template<typename T>
-using is_chrono_duration =
-    std::is_base_of<std::chrono::duration<typename T::rep, typename T::period>, T>;
-
+template <typename T>
+using is_chrono_duration = std::is_base_of<std::chrono::duration<typename T::rep, typename T::period>, T>;

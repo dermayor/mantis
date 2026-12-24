@@ -2,6 +2,9 @@
 
 #include "mantis/mantis.h"
 #include <pybind11/pybind11.h>
+#include <sstream>
+
+namespace py = pybind11;
 
 void bind_msdr_params(py::module_& m) {
     py::class_<mantis::params::msdr_params> cl(
@@ -18,8 +21,25 @@ void bind_msdr_params(py::module_& m) {
 
 #undef PARAM
 
+#define PARAM(name, type, default_val) cl.def_readwrite(#name, &mantis::params::msdr_params::name);
+    MSDR_SPECIFIC_PARAMS
+#undef PARAM
+
+    // virtual params
+    py::class_<mantis::params::msocket_params>(m, "msocket_params", "socket params of virtual SDRs")
+        .def(py::init<>())
+        .def_readwrite("host", &mantis::params::msocket_params::host)
+        .def_readwrite("port", &mantis::params::msocket_params::port)
+        .def_readwrite("type", &mantis::params::msocket_params::type);
+
+    cl.def_readonly("is_virtual", &mantis::params::msdr_params::is_virtual)
+        .def_readwrite("filename", &mantis::params::msdr_params::filename)
+        .def_readwrite("socket_params", &mantis::params::msdr_params::socket_params)
+        .def_readwrite("tx_channel_count", &mantis::params::msdr_params::tx_channel_count)
+        .def_readwrite("rx_channel_count", &mantis::params::msdr_params::rx_channel_count);
+
     // 3. Add the static methods
-    cl.def_static("compare", &mantis::params::msdr_params::compare);
+    cl.def_static("compare", &mantis::params::msdr_params::compare, py::arg("specific"), py::arg("generic"));
 
     cl.def_static(
         "from_str",

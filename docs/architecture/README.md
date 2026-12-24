@@ -1,0 +1,198 @@
+# Mantis architecture
+
+The SVGs are rendered from the `.dot` files next to them (`dot -Tsvg x.dot -o x.svg`). The rest are mermaid, which
+GitLab, Forgejo and GitHub render on their own.
+
+## Components
+
+![components](components.svg)
+
+## Channel class hierarchy
+
+`i_channel<ChannelT>` inherits from its template argument, which is how tx/rx functionality is added to it.
+
+![channel classes](channel_classes.svg)
+
+## Initialization
+
+`device_manager::init(num, params)`. Everything below happens while holding `device_manager::lock`.
+
+```mermaid
+flowchart TD
+    start([init num, params]) --> neg{num < 0?}
+    neg -- yes --> inv[INVALID_ARGUMENT]
+    neg -- no --> force{FORCE_VIRTUAL and<br/>ALLOW_VIRTUAL?}
+    force -- yes --> virt[virtual_device_finder::init]
+    force -- no --> uhd{built with UHD?}
+    uhd -- no --> rest
+    uhd -- yes --> count[count unused matching USRPs]
+    count --> enough{enough for num,<br/>or ALLOW_VIRTUAL?}
+    enough -- no --> insuf[INSUFFICIENT_SDRS_FOUND]
+    enough -- yes --> any{any found?}
+    any -- no --> rest
+    any -- yes --> uinit[uhd_device_finder::init<br/>validate + make per type]
+    uinit -- failed --> err[INVALID_MCR /<br/>SDR_INIT_FAILURE]
+    uinit -- ok --> rest{SDRs still needed?}
+    rest -- "num = 0" --> all{any SDR managed?}
+    all -- yes --> ok[SUCCESS]
+    all -- no --> none[NO_SDRS_FOUND]
+    rest -- no --> ok
+    rest -- "yes, ALLOW_VIRTUAL" --> virt
+    rest -- "yes, not allowed" --> insuf
+    virt -- "all created" --> ok
+    virt -- "exception" --> fail[SDR_INIT_FAILURE]
+```
+
+## Virtual channel mode selection
+
+```mermaid
+flowchart TD
+    a([create virtual channel]) --> f{filename given?}
+    f -- yes --> file[FILE]
+    f -- no --> h{host or port given?}
+    h -- yes --> sock[SOCKET]
+    h -- no --> d{DEFAULT_VIRTUAL_TX/RX_MODE}
+    d -- FILE --> file
+    d -- SOCKET --> sock
+    file --> fn["filename as is. With several channels in the same direction:<br/>name_tx_channel_N.ext. Default: BASE_FILENAME_tx_channel_N_init_M"]
+    sock --> pn["port as is. With several channels in the same direction: port + N.<br/>Default: next one after DEFAULT_VIRTUAL_PORT"]
+```
+
+Channels from `VIRTUAL_MSDRS` use their own `MODE` instead, falling back to the default mode.
+
+## Acquiring and using a channel
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant DM as device_manager
+    participant A as channel_allocator
+    participant S as msdr
+    participant C as channel
+    U->>DM: init(1, params)
+    DM->>S: create (through a device finder)
+    S->>C: create
+    U->>DM: get_tx_channel(params, 0)
+    DM->>S: compare(params), is_valid()
+    DM->>A: take_tx_channel(msdr, 0)
+    alt someone else holds the channel
+        A-->>U: CHANNEL_IN_USE
+    else
+        A->>S: make_tx_stream({channel 0})
+        A-->>U: SUCCESS, shared_ptr
+    end
+    loop until done
+        U->>C: is_valid()
+        U->>C: send(data, n, metadata)
+        C-->>U: samples sent (may be less than n)
+    end
+    U->>C: send(data, 0, end_of_burst)
+    U->>C: recv_async_message()
+    C-->>U: BURST_ACK
+    Note over U,C: dropping the shared_ptr closes the stream, and makes the channel available again
+```
+
+## Taking channels
+
+A device is opened once, with all of its channels but without any streams. A stream is only created when its channels are
+taken, as that is when we know which ones have to be streamed together. `channel_allocator` does this while holding the
+msdr's stream lock:
+
+```mermaid
+flowchart TD
+    req([single channel, or pipe]) --> pick{enough free channels?}
+    pick -- no --> used[CHANNEL_IN_USE /<br/>INSUFFICIENT_*]
+    pick -- yes --> lo{"shares an LO with a<br/>channel in use? (b200)"}
+    lo -- yes --> shared[SHARED_LO_IN_USE]
+    lo -- no --> three{"3 channels in total? (b200)"}
+    three -- no --> make
+    three -- yes --> partner{can the 4th join<br/>our stream?}
+    partner -- no --> layout[UNSUPPORTED_CHANNEL_LAYOUT]
+    partner -- yes --> dead[mark it DEAD] --> make[create one stream per direction]
+    make -- "driver exception" --> fail[STREAM_FAILURE]
+    make --> lease[["channel_lease<br/>owns streams, marks channels SINGLE / PIPE"]]
+    lease -- "last channel or pipe dropped" --> free[streams closed, channels FREE]
+```
+
+A channel taken on its own is given its stream. Channels of a pipe aren't, which is why only the pipe can stream them.
+
+## Threads and locks
+
+```mermaid
+flowchart LR
+    subgraph user [User threads]
+        api[init / find / get_* / open_pipe]
+        io[send / receive]
+    end
+    subgraph mon [Monitoring thread]
+        tick[every MONITOR_THREAD_SLEEP_TIME] --> snap[copy connected_sdrs] --> hc[health_check] -- failed --> invd[invalidate]
+    end
+    api -- "lock" --> sdrs[(connected_sdrs,<br/>uhd initialized_devices)]
+    snap -- "lock, released before health_check" --> sdrs
+    invd -- atomic --> valid[(channel valid flag)]
+    io -. "is_valid(), atomic" .-> valid
+```
+
+- A single channel isn't thread safe by itself: one thread per channel at a time. `recv_async_message` is the exception,
+  and may be called while another thread is sending.
+- Taking and releasing channels holds the msdr's stream lock. Releasing doesn't need `device_manager::lock`.
+- An invalidated SDR stays invalid. Reconnecting isn't implemented (`RECONNECTION_THREAD_SLEEP_TIME` is unused).
+- The python bindings release the GIL in all blocking calls.
+
+## Virtual sockets
+
+Nothing blocks for longer than the metadata's `timeout`.
+
+```mermaid
+stateDiagram-v2
+    state "tx (client)" as tx {
+        [*] --> Disconnected
+        Disconnected --> Connected: constructor (tries once), or send()
+        Connected --> Disconnected: send failed
+    }
+    state "rx (server)" as rx {
+        [*] --> Listening: constructor binds
+        Listening --> Serving: receive() accepts a client (tcp)
+        Serving --> Listening: client is gone, its partial sample is dropped
+    }
+```
+
+## Terminal UI
+
+`mantis-tui` only uses the public API, `config_io.h` and `prints.h`. The UI thread never waits for a device.
+
+```mermaid
+flowchart LR
+    subgraph ui [UI thread, main.cpp]
+        app[app]
+    end
+    subgraph background [background threads]
+        scan["scan()"]
+        stream["stream::run()"]
+        stderr[stderr_capture]
+    end
+    app -- "start_scan / finish_scan" --> scan
+    app -- "start / request_stop / get_stats" --> stream
+    app --> settings[settings.cpp] --> json[("config file")]
+    settings -- apply_config --> config["config:: variables"]
+    scan -- config_lock --> config
+    stream -- "config_lock, while opening and closing" --> config
+    scan --> api[mantis API]
+    stream --> api
+    stream <--> file[("user file")]
+    drivers[driver output] --> stderr --> log[message_log] --> app
+    api -- set_print_handler --> log
+```
+
+States of a `stream`. A failure at any point leads to `IDLE`, with the reason in `stream_stats::error`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> STARTING: start()
+    STARTING --> RUNNING: device opened and configured
+    RUNNING --> IDLE: end of file (tx, no repeat)
+    STARTING --> STOPPING: request_stop()
+    RUNNING --> STOPPING: request_stop()
+    STOPPING --> IDLE: device closed
+```

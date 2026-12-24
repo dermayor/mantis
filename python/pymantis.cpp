@@ -17,9 +17,6 @@ namespace py = pybind11;
 
 PYBIND11_MODULE(mantis, m) {
     m.attr("__version__") = MANTIS_VERSION;
-    // namespaces
-    bind_api_bindings(m);
-
     // classes
     bind_time_tag(m);
     bind_errors(m);
@@ -28,12 +25,17 @@ PYBIND11_MODULE(mantis, m) {
     bind_tx_metadata(m);
     bind_async_tx_metadata(m);
     bind_rx_metadata(m);
+    bind_channel_usage(m);
     bind_tx_channel(m);
     bind_rx_channel(m);
+    bind_mpipe(m);
+
+    // api. last, so that all types in its signatures are already known
+    bind_api_bindings(m);
 
     // detail
     py::module_ detail = m.def_submodule("detail", "internal mantis functions, not intended for third party users");
-    py::module_ utils = detail.def_submodule("utils", "interanl mantis utility functions");
+    py::module_ utils = detail.def_submodule("utils", "internal mantis utility functions");
 
     bind_prints(utils);
     bind_general(utils);

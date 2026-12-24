@@ -33,7 +33,13 @@ void bind_errors(py::module_& m) {
         .value("FAILED_TO_LISTEN", mantis::errors::error_code::FAILED_TO_LISTEN)
         .value("CHANNEL_IN_USE", mantis::errors::error_code::CHANNEL_IN_USE)
         .value("TIMEOUT", mantis::errors::error_code::TIMEOUT)
-        .value("INVALID_TIME_SOURCE", mantis::errors::error_code::INVALID_TIME_SOURCE);
+        .value("INVALID_TIME_SOURCE", mantis::errors::error_code::INVALID_TIME_SOURCE)
+        .value("SDR_INIT_FAILURE", mantis::errors::error_code::SDR_INIT_FAILURE)
+        .value("INSUFFICIENT_FREE_CHANNELS", mantis::errors::error_code::INSUFFICIENT_FREE_CHANNELS)
+        .value("SHARED_LO_IN_USE", mantis::errors::error_code::SHARED_LO_IN_USE)
+        .value("UNSUPPORTED_CHANNEL_LAYOUT", mantis::errors::error_code::UNSUPPORTED_CHANNEL_LAYOUT)
+        .value("STREAM_FAILURE", mantis::errors::error_code::STREAM_FAILURE)
+        .value("ALREADY_STREAMING", mantis::errors::error_code::ALREADY_STREAMING);
 
-        err.def_static("mantis_errno", &mantis::errors::mantis_errno);
+    err.def_static("mantis_errno", &mantis::errors::mantis_errno, py::arg("code"));
 }

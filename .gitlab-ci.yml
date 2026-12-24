@@ -13,12 +13,14 @@ build:
   before_script:
     - >
       apt-get update && apt-get install -y --no-install-recommends
+      git ca-certificates
       build-essential cmake python3-pybind11 pybind11-dev
       libboost-program-options-dev
-      nlohmann-json3-dev
+      nlohmann-json3-dev catch2 python3-dev
   script:
-    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-    - cmake --build build
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+    - cmake --build build -j $(nproc)
+    - ctest --test-dir build --output-on-failure
 
 build-uhd:
   stage: build
@@ -27,12 +29,14 @@ build-uhd:
   before_script:
     - >
       apt-get update && apt-get install -y --no-install-recommends
+      git ca-certificates
       build-essential cmake libboost-program-options-dev
       nlohmann-json3-dev python3-pybind11 pybind11-dev
-      libuhd-dev
+      libuhd-dev catch2 python3-dev
   script:
-    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-    - cmake --build build
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+    - cmake --build build -j $(nproc)
+    - ctest --test-dir build --output-on-failure
 
 build-python:
   stage: build
@@ -44,10 +48,11 @@ build-python:
       build-essential cmake libboost-program-options-dev
       nlohmann-json3-dev python3-pybind11 pybind11-dev
       libuhd-dev
-      python3 python3-pip python3-venv
+      python3 python3-dev python3-pip python3-venv
   script:
-    - python3 -m venv .venv && source .venv/bin/activate
-    - pip install .
+    - python3 -m venv .venv
+    - .venv/bin/pip install .
+    - cd / && "$CI_PROJECT_DIR/.venv/bin/python" -m unittest discover -v -s "$CI_PROJECT_DIR/tests/python"
 
 build-docker:
   stage: build

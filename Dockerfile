@@ -1,11 +1,11 @@
 # Use a stable Ubuntu base
-FROM ubuntu:latest
+FROM ubuntu:24.04
 
 # Set a working directory
 WORKDIR /work
 
 # Install basic tools and dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     build-essential \
     cmake \
@@ -17,10 +17,8 @@ RUN apt-get update && apt-get install -y \
 
 ADD . "mantis"
 
-RUN if [ -d "mantis/build" ]; then rm -rf mantis/build; fi
-
 RUN cd mantis && mkdir -p build \
-&& cd build && cmake .. && make -j $(nproc) install \
+&& cd build && cmake .. -DMANTIS_NATIVE=OFF && make -j $(nproc) install \
 && cd ../.. && rm -rf mantis
 
 RUN ldconfig

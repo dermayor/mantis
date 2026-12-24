@@ -1,24 +1,16 @@
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_rx_channel.h"
 #include "mantis/detail/driver_impl/uhd/utilities/uhd_utils.h"
-#include "mantis/detail/utilities/time_utils.h"
 
 size_t mantis::driver_impl::uhd_i::uhd_rx_channel::receive(char* data, size_t sample_size, size_t num_samples,
                                                            go::mrx_metadata& rx_metadata) {
-    uhd::rx_metadata_t rx_md = rx_metadata.convert_to_uhd_md_rx();
-
-    uhd::stream_cmd_t stream_cmd{uhd::stream_cmd_t::STREAM_MODE_NUM_SAMPS_AND_DONE};
-    stream_cmd.num_samps = num_samples;
-    if (rx_md.has_time_spec) {
-        stream_cmd.stream_now = false;
-        stream_cmd.time_spec = rx_md.time_spec;
-    }
-    this->stream->issue_stream_cmd(stream_cmd);
-
-    size_t samples_received = this->stream->recv(data, num_samples, rx_md, rx_metadata.timeout, rx_metadata.one_packet);
-
-    go::mrx_metadata::from_uhd_md_rx(rx_metadata, rx_md);
-    return samples_received;
+    return this->require(this->stream)->receive({data}, sample_size, num_samples, rx_metadata);
 }
+
+mantis::errors::error_code mantis::driver_impl::uhd_i::uhd_rx_channel::start(std::optional<time_tag> start_time) {
+    return this->require(this->stream)->start(start_time);
+}
+
+void mantis::driver_impl::uhd_i::uhd_rx_channel::stop() { this->require(this->stream)->stop(); }
 
 double mantis::driver_impl::uhd_i::uhd_rx_channel::set_rate(double rate) {
     this->get_source()->set_rx_rate(rate, this->get_channel_num());
@@ -53,16 +45,7 @@ double mantis::driver_impl::uhd_i::uhd_rx_channel::get_gain() {
 }
 
 std::vector<double> mantis::driver_impl::uhd_i::uhd_rx_channel::get_valid_sample_rates() {
-    std::vector<uhd::range_t> uhd_range_rates = this->get_source()->get_rx_rates(
-        this->get_channel_num()); // unclear why the range_t is needed, using first value
-    std::vector<double> rates;
-    rates.resize(uhd_range_rates.size());
-
-    for (const auto& range : uhd_range_rates) {
-        rates.emplace_back(range.start());
-    }
-
-    return rates;
+    return uhd_i::get_rates(this->get_source()->get_rx_rates(this->get_channel_num()));
 }
 
 std::pair<double, mantis::errors::error_code>

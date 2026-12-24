@@ -1,5 +1,5 @@
 """
-mantis utility functions
+internal mantis utility functions
 """
 from __future__ import annotations
 __all__: list[str] = ['get_sample_size', 'perror', 'pinfo', 'pwarn']

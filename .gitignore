@@ -6,3 +6,6 @@ build/
 .cache
 out/
 compile_commands.json
+html/
+latex/
+__pycache__/
