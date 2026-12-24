@@ -1,8 +1,7 @@
 find_package(Catch2 3 REQUIRED)
 include(Catch)
 
-# most of the library is hidden, so the tests are built along with its sources instead of linking against it
-list(TRANSFORM SOURCE_FILES REPLACE "^src/" "${PROJECT_SOURCE_DIR}/src/")
+# most of the library is hidden, so the tests use its object files instead of linking against it
 add_executable(
   mantis_tests
   test_config.cpp
@@ -14,12 +13,10 @@ add_executable(
   test_time_tag.cpp
   test_tui.cpp
   test_virtual_channels.cpp
-  ${PROJECT_SOURCE_DIR}/tui/dpdk.cpp
-  ${PROJECT_SOURCE_DIR}/tui/settings.cpp
-  ${PROJECT_SOURCE_DIR}/tui/stream.cpp
-  ${SOURCE_FILES})
+  $<TARGET_OBJECTS:mantis_tui_core>
+  $<TARGET_OBJECTS:mantis_objects>)
+target_precompile_headers(mantis_tests REUSE_FROM mantis_objects)
 
-mantis_set_script_dirs()
 target_include_directories(mantis_tests PRIVATE ${PROJECT_SOURCE_DIR}/include
                                                 ${PROJECT_BINARY_DIR}/include)
 target_link_libraries(mantis_tests PRIVATE Catch2::Catch2WithMain Threads::Threads
@@ -41,10 +38,20 @@ if(UHD_FOUND)
   target_sources(mantis_tests PRIVATE test_uhd.cpp test_dpdk.cpp fake_uhd/fake_usrp.cpp)
   target_include_directories(mantis_tests PRIVATE ${FAKE_UHD_DIR})
   if(MANTIS_DPDK)
-    mantis_set_dpdk_flags()
     target_compile_definitions(mantis_tests PRIVATE MANTIS_TEST_DPDK)
   endif()
   add_dependencies(mantis_tests fake_usrp_base)
+
+  # an executable of its own, as it replaces operator new
+  add_executable(mantis_allocation_tests test_uhd_allocations.cpp fake_uhd/fake_usrp.cpp
+                                         $<TARGET_OBJECTS:mantis_objects>)
+  target_precompile_headers(mantis_allocation_tests REUSE_FROM mantis_objects)
+  target_include_directories(mantis_allocation_tests PRIVATE ${PROJECT_SOURCE_DIR}/include
+                                                             ${PROJECT_BINARY_DIR}/include ${FAKE_UHD_DIR})
+  target_link_libraries(mantis_allocation_tests PRIVATE Catch2::Catch2WithMain Threads::Threads
+                        nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS} ${MANTIS_DPDK_LIBS})
+  add_dependencies(mantis_allocation_tests fake_usrp_base)
+  catch_discover_tests(mantis_allocation_tests PROPERTIES TIMEOUT 60)
 
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # there is no simple way to preload on macOS
     add_library(fake_usrp MODULE fake_uhd/fake_usrp.cpp)

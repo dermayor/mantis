@@ -53,6 +53,24 @@ elseif(MANTIS_NATIVE)
                       $<$<COMPILE_LANGUAGE:CXX>:-mtune=native>)
 endif()
 
+# reuse what was compiled before, if ccache is installed. -DCMAKE_CXX_COMPILER_LAUNCHER= turns it off
+find_program(MANTIS_CCACHE ccache)
+mark_as_advanced(MANTIS_CCACHE)
+if(MANTIS_CCACHE AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
+  message(STATUS "Using ccache: ${MANTIS_CCACHE}")
+  # without these it can't cache anything that uses precompiled headers, see its manual
+  set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env CCACHE_SLOPPINESS=pch_defines,time_macros ${MANTIS_CCACHE})
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fpch-preprocess>)
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-Xclang -fno-pch-timestamp>")
+  endif()
+endif()
+
+# don't link again just because a shared library that is used was built again, they load the new one anyway. Linking the
+# python module takes seconds, and a change to the headers compiles (and links) whatever uses them regardless
+set(CMAKE_LINK_DEPENDS_NO_SHARED ON)
+
 # Set the default build type to release
 if(NOT CMAKE_BUILD_TYPE OR CMAKE_BUILD_TYPE STREQUAL "")
   set(CMAKE_BUILD_TYPE "Release")
@@ -151,7 +169,8 @@ if(MANTIS_DPDK)
   macro(mantis_set_dpdk_flags)
     set_source_files_properties(
       ${PROJECT_SOURCE_DIR}/src/detail/driver_impl/uhd/utilities/dpdk_utils.cpp
-      PROPERTIES COMPILE_OPTIONS "${DPDK_CFLAGS}" COMPILE_DEFINITIONS M_DPDK)
+      PROPERTIES COMPILE_OPTIONS "${DPDK_CFLAGS}" COMPILE_DEFINITIONS M_DPDK
+                 SKIP_PRECOMPILE_HEADERS ON) # they were compiled for another -march
   endmacro()
   mantis_set_dpdk_flags()
 endif()
@@ -190,7 +209,22 @@ configure_file(cmake_templates/build_info.h.in
 if(DEFINED SKBUILD) # need static linking for pip install
   add_library(mantis STATIC ${SOURCE_FILES})
 else()
-  add_library(mantis SHARED ${SOURCE_FILES})
+  # compiled once, for both the library and the tests. The latter can't link against it, as most of it is hidden
+  add_library(mantis_objects OBJECT ${SOURCE_FILES})
+  target_link_libraries(mantis_objects PUBLIC Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
+  target_include_directories(mantis_objects PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
+                                                   ${CMAKE_CURRENT_BINARY_DIR}/include)
+
+  # big headers that most files use. Precompiled headers are included everywhere, which hides a missing #include: build
+  # with -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON to find those, as CI does
+  set(MANTIS_PRECOMPILED_HEADERS <algorithm> <chrono> <filesystem> <iostream> <memory> <mutex> <optional> <string>
+                                 <thread> <vector> <nlohmann/json.hpp>)
+  if(UHD_FOUND)
+    list(APPEND MANTIS_PRECOMPILED_HEADERS <uhd/usrp/multi_usrp.hpp>)
+  endif()
+  target_precompile_headers(mantis_objects PRIVATE ${MANTIS_PRECOMPILED_HEADERS})
+
+  add_library(mantis SHARED $<TARGET_OBJECTS:mantis_objects>)
 endif()
 add_library(mantis::mantis ALIAS mantis)
 
@@ -316,6 +350,16 @@ macro(mantis_set_script_dirs) # only affects targets of the current directory
       COMPILE_DEFINITIONS
       "MANTIS_INSTALLED_SCRIPTS=\"${CMAKE_INSTALL_FULL_DATADIR}/mantis\";MANTIS_SOURCE_SCRIPTS=\"${PROJECT_SOURCE_DIR}/scripts\"")
 endmacro()
+
+# the parts of mantis-tui that don't depend on its ui, used by the tests as well
+if(MANTIS_TUI OR MANTIS_TESTS)
+  add_library(mantis_tui_core OBJECT tui/dpdk.cpp tui/settings.cpp tui/stream.cpp)
+  target_link_libraries(mantis_tui_core PUBLIC Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
+  target_include_directories(mantis_tui_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
+                                                     ${CMAKE_CURRENT_BINARY_DIR}/include)
+  target_precompile_headers(mantis_tui_core REUSE_FROM mantis_objects)
+  mantis_set_script_dirs()
+endif()
 
 # mantis-tui
 if(MANTIS_TUI)

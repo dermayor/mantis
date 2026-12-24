@@ -15,6 +15,9 @@ ctest --test-dir build -R "time_tag"        # by test name
 ```
 
 - Warnings are errors (`MANTIS_WERROR`).
+- Precompiled headers hide a missing `#include`. After adding files or includes, also build with
+  `-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON`.
+- ccache is used if it's installed, `-DCMAKE_CXX_COMPILER_LAUNCHER=` turns it off.
 - Source files are globbed: rerun cmake after adding or removing one. Test files are listed in `tests/CMakeLists.txt`.
 - Code under `#ifdef M_UHD` is only compiled when UHD is found. If the configure output says "Compiling without UHD
   support", changes to `driver_impl/uhd` were not checked, and the UHD tests don't exist. `docker build .` builds with
@@ -39,8 +42,8 @@ ctest --test-dir build -R "time_tag"        # by test name
 
 ## Things to know
 
-- Symbols are hidden by default. Anything users link against needs `MANTIS_API`. Tests compile the library sources
-  directly so that they can reach internals.
+- Symbols are hidden by default. Anything users link against needs `MANTIS_API`. Tests use the object files of the
+  library (`mantis_objects`) so that they can reach internals.
 - `msdr_params` fields and config variables are X macros (`MSDR_SEARCH_PARAMS`, `MANTIS_CONFIG_VARS`). Adding a line there
   also adds it to parsing, printing and comparing/loading. New config variables also belong in README and, if they can be
   invalid, in `parse()` in `config_io.cpp`.
@@ -65,6 +68,7 @@ ctest --test-dir build -R "time_tag"        # by test name
 - In the TUI a real device must never be silently replaced by a virtual one, see `virtual_override`.
 - Print using `utils::pinfo/pwarn/perror`, not `std::cout`, so that the TUI can redirect it.
 - Blocking python bindings must release the GIL.
+- Don't allocate on every send/receive of the UHD driver, `test_uhd_allocations.cpp` counts it.
 
 ## Platforms
 

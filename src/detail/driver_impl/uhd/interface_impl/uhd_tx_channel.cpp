@@ -3,7 +3,10 @@
 
 size_t mantis::driver_impl::uhd_i::uhd_tx_channel::send(const char* data, size_t sample_size, size_t num_samples,
                                                         go::mtx_metadata& tx_metadata) {
-    return this->require(this->stream)->send({data}, sample_size, num_samples, tx_metadata);
+    // same as in uhd_rx_channel
+    thread_local std::vector<const char*> buffs(1);
+    buffs.front() = data;
+    return this->require(this->stream)->send(buffs, sample_size, num_samples, tx_metadata);
 }
 
 double mantis::driver_impl::uhd_i::uhd_tx_channel::set_rate(double rate) {

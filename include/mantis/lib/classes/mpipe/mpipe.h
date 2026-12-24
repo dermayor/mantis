@@ -86,6 +86,7 @@ namespace mantis::go {
         template <typename T>
         size_t send(const std::vector<const T*>& buffs, size_t num_samples, mtx_metadata& tx_metadata) {
             std::vector<const char*> char_buffs;
+            char_buffs.reserve(buffs.size());
             for (const T* buff : buffs) {
                 char_buffs.emplace_back(reinterpret_cast<const char*>(buff));
             }
@@ -114,6 +115,7 @@ namespace mantis::go {
         template <typename T>
         size_t receive(const std::vector<T*>& buffs, size_t num_samples, mrx_metadata& rx_metadata) {
             std::vector<char*> char_buffs;
+            char_buffs.reserve(buffs.size());
             for (T* buff : buffs) {
                 char_buffs.emplace_back(reinterpret_cast<char*>(buff));
             }

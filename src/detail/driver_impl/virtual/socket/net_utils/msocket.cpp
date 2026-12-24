@@ -8,6 +8,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <thread>
 #include <unistd.h>
@@ -91,6 +92,7 @@ void mantis::net::msocket::disconnect() {
     }
     this->connected = false;
     this->pending.clear(); // part of a sample is useless without its other half
+    this->datagram_pos = this->datagram_end = 0;
 }
 
 sockaddr_in mantis::net::msocket::get_address() const {
@@ -111,6 +113,12 @@ mantis::errors::error_code mantis::net::msocket::open_socket() {
         utils::perror("Failed to create socket: " + errno_str());
         this->disconnect();
         return errors::error_code::FAILED_TO_GET_SOCKET_FD;
+    }
+    if (this->is_stream()) {
+        // otherwise small blocks are held back until the other side confirmed the previous ones (nagle's algorithm).
+        // It only affects latency, so carry on if it fails
+        const int enable = 1;
+        (void)::setsockopt(this->sockfd, IPPROTO_TCP, TCP_NODELAY, &enable, sizeof(enable));
     }
     return errors::error_code::SUCCESS;
 }
@@ -319,8 +327,18 @@ mantis::net::msocket::io_result mantis::net::msocket::recv(char* data, size_t si
         received += amount;
     };
 
+    const auto take_datagram = [&]() {
+        const size_t amount = std::min(this->datagram_end - this->datagram_pos, size - received);
+        std::memcpy(data + received, this->datagram.data() + this->datagram_pos, amount);
+        this->datagram_pos += amount;
+        received += amount;
+    };
+
     if (!this->pending.empty()) {
         take_pending();
+    }
+    if (this->datagram_pos < this->datagram_end) {
+        take_datagram();
     }
 
     while (received < size) {
@@ -336,16 +354,17 @@ mantis::net::msocket::io_result mantis::net::msocket::recv(char* data, size_t si
             result = ::recv(fd, data + received, size - received, this->sock_params.flags);
         } else {
             // anything that doesn't fit in the buffer given to udp recv is lost, so always give it enough space
-            this->pending.resize(MAX_UDP_DATAGRAM);
-            result = ::recv(fd, this->pending.data(), this->pending.size(), this->sock_params.flags);
-            this->pending.resize(result > 0 ? result : 0);
+            this->datagram.resize(MAX_UDP_DATAGRAM); // only allocates the first time
+            result = ::recv(fd, this->datagram.data(), this->datagram.size(), this->sock_params.flags);
+            this->datagram_pos = 0;
+            this->datagram_end = result > 0 ? result : 0;
         }
 
         if (result > 0) {
             if (this->is_stream()) {
                 received += result;
             } else {
-                take_pending();
+                take_datagram();
             }
             continue;
         }

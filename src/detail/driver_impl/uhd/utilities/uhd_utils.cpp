@@ -21,11 +21,10 @@ bool mantis::driver_impl::uhd_i::healthcheck(uhd::usrp::multi_usrp::sptr sdr_ptr
     return true;
 }
 
-void mantis::driver_impl::uhd_i::validate_sample_size(size_t sample_size) {
-    const size_t expected = utils::get_sample_size();
+void mantis::driver_impl::uhd_i::validate_sample_size(size_t sample_size, size_t expected) {
     if (sample_size != expected) {
         throw mantis::runtime_error("Sample size of " + std::to_string(sample_size) +
-                                    " bytes does not match CPU_SAMPLE_FORMAT " + config::CPU_SAMPLE_FORMAT + " (" +
+                                    " bytes does not match the CPU_SAMPLE_FORMAT that the stream was opened with (" +
                                     std::to_string(expected) + " bytes)");
     }
 }

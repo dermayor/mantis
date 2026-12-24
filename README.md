@@ -24,6 +24,9 @@ ctest --test-dir build --output-on-failure
 
 UHD support is enabled if UHD is found.
 
+[ccache](https://ccache.dev) is used if it's installed, which makes building the same code again much faster. It isn't
+installed by any of the scripts. Turn it off using `-DCMAKE_CXX_COMPILER_LAUNCHER=`.
+
 Supported on Linux and on Apple Silicon Macs. Intel Macs may work, but aren't tested.
 
 On macOS, see [the install guide](#macos-apple-silicon) for the dependencies.

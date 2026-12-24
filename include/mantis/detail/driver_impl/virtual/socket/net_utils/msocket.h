@@ -89,8 +89,16 @@ namespace mantis::net {
         int sockfd{-1};
         int client_fd{-1};
         bool connected{false};
-        //! rx: bytes received but not yet given to the user. tx: rest of a sample which was cut in the middle
+        //! rx: part of a sample whose rest has yet to arrive, or didn't fit in the buffer of the user. tx: rest of a
+        //! sample which was cut in the middle
         std::vector<char> pending;
+        /**
+         * @brief last udp datagram, of which [datagram_pos, datagram_end) was not yet given to the user. Comes after
+         * pending. Reading only moves the position, as moving the data on every small recv is slow
+         */
+        std::vector<char> datagram;
+        size_t datagram_pos{0};
+        size_t datagram_end{0};
         params::msocket_params sock_params;
     };
 } // namespace mantis::net

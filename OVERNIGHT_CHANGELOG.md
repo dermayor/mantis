@@ -1,11 +1,20 @@
 # Overnight changelog
 
 Copy of `../mantis` (branch `no_user_device_manager`, including your uncommitted changes) on a local branch
-`overnight-review`. Nothing was committed or pushed. To see only my changes, without your WIP mixed in:
+`overnight-review`. Committed locally since then, nothing was pushed. To see only my changes, without your WIP mixed in:
 
 ```bash
 git diff --no-index ../mantis/src src        # same for include, python, examples, ...
 ```
+
+Later work, each in a section of its own further down. All of it is local:
+
+| Section | Commits | To see it |
+|---|---|---|
+| overnight work, `mantis-tui`, macOS, multi channel | 804b602 | `git show 804b602` |
+| macOS: build fix and renamed error codes | 146caf9 | `git show 146caf9` |
+| DPDK, Docker and TUI | 67cabda | `git show 67cabda` |
+| Speed, Build time | branch `performance` | `git diff dpdk-support performance` |
 
 ## Read this first
 
@@ -117,7 +126,11 @@ git diff --no-index ../mantis/src src        # same for include, python, example
   Builds on an M1 Mac (macOS 27.2) without UHD. **Not built with UHD on a Mac yet.**
 - **Renamed for macOS**, where math.h defines the old names as macros: `mrx_metadata_error_codes::OVERFLOW` is now
   `BUFFER_OVERFLOW`, and `async_mtx_metadata_error_codes::UNDERFLOW` is now `BUFFER_UNDERFLOW`. C++ code using them has
-  to be updated. The values and the python names are the same.
+  to be updated. The values and the python names are the same. Files: `mrx_metadata_errors.*`,
+  `async_mtx_metadata_errors.*`, `metadata_errors.hpp` of the python bindings, and the CLI.
+- How the macOS port works: calls that only Linux has are replaced in `detail/utilities/fd_utils.*`, SIGPIPE is prevented by a
+  socket option, UDP datagrams are at most 9216 bytes, installed binaries know where the library is (there is no
+  `ldconfig`), and scripts work with bash 3.2.
 - The test "client survives server restart" waits until the client notices that the server is gone, instead of assuming that
   5 sends are enough. On macOS they often weren't.
 - `scripts/install_local.sh`: installs from the local source, optionally after running the tests. [macOS part only simulated]
@@ -173,6 +186,18 @@ using Ubuntu's UHD 4.6 with DPDK 23.11. **Never used with a radio**, so receivin
 - `install_local.sh dpdk`. Also works while UHD is swapped, when `libuhd-dev` can't be installed. [container]
 - `mantis-tui`: DPDK page (F6). [T] [VM]
 
+What to know when going over it:
+
+- The decisions are in `driver_impl/uhd/utilities/dpdk_utils.*`, and used by `uhd_device_finder.cpp` and `uhd_utils.cpp`. The
+  rest shows or sets it: `lib/classes/msdr/dpdk_status.h`, `src/mantis.cpp`, `tui/dpdk.*`, python bindings and stubs.
+- The radio has to be given by its address, as DPDK can't search for it. The TUI has a field for it, and doesn't list a radio
+  twice if a normal search finds it as well.
+- `addr` that isn't found using DPDK is an error, and never replaced by a virtual SDR.
+- Not only for DPDK: `mgmt_addr` is now also used when searching, and settings of the params replace those that UHD already
+  gave in the address, instead of being there twice.
+- Tests: `test_dpdk.cpp`, `test_configure_dpdk.py` (fake `/sys`), `test_cmake_dpdk.sh`, `test_tui.cpp`. CI builds it too.
+- Left as is: X410/X440 are opened as an unknown device with 1 tx + 1 rx channel, see `HANDOFF.md`.
+
 Problems with UHD that were found on the way, and worked around:
 
 - `use_dpdk=0` turns DPDK on. It is left out when off.
@@ -183,7 +208,101 @@ Problems with UHD that were found on the way, and worked around:
 ## Docker and TUI
 
 - `scripts/build_docker.sh`: builds an image with or without the TUI and UHD, and checks that it has what was asked for. The
-  Dockerfile now includes the TUI by default. CI uses the script instead of its own check.
+  Dockerfile now includes the TUI by default. CI uses the script instead of its own check. Files: `Dockerfile` (arguments
+  `TUI` and `UHD`, both ON by default), `scripts/build_docker.sh`, `ci.yml`. [run locally, not on GitHub]
 - CMake refuses `-DMANTIS_DPDK=ON` on macOS before anything else, instead of after looking for UHD. The hints of mantis and
   the TUI no longer suggest that build option there. [T, by pretending to be macOS. Not on a Mac]
 - `mantis-tui`: the version is shown in bold white.
+
+## Speed
+
+On branch `performance`. Measured on an i5-12600K, before and after. The API, the supported drivers, SDRs, sample types and
+build options are the same.
+
+**USRPs were already fast enough**: mantis added about 65 ns to a receive and 35 ns to a send, while 1000 samples at
+61.44 MS/s last 16000 ns. This is without UHD's own work, which was replaced by functions that do nothing. No radio was used.
+
+### Virtual TCP: small blocks aren't held back
+
+- **Why**: the system waits for the other side to confirm a small block before it sends the next one (Nagle's algorithm).
+- **What**: sockets set `TCP_NODELAY`. In `msocket.cpp`, `open_socket`.
+- **Effect**: with a simulated network delay of 1 ms and 16 samples every 50 us, blocks arrived after 1.0 ms instead of 9.3
+  (median), and 3.9 instead of 44 at worst. Without a network delay there is little difference.
+- **Catch**: more small packets, if you send small blocks.
+- **Tested**: a new test checks the option on the socket. It fails without the change. The delay itself has no test.
+
+### Virtual UDP: small reads don't move the rest of the datagram
+
+- **Why**: reading part of a datagram moved all that was left of it to the front, every time.
+- **What**: the last datagram is kept in a buffer of its own, along with how far it was read. In `msocket.h`/`.cpp`, `recv`.
+- **Effect**: reading 100 samples at a time from datagrams of 8000: 780 MS/s instead of 240. For 1000 at a time: 1325
+  instead of 1200, with 1% lost instead of 34%, as the sender doesn't wait for the receiver.
+- **Catch**: reads of 8000 samples and more measured 2 to 5% slower (1315 instead of 1350 MS/s, and 366 instead of 383 for
+  many small datagrams per read).
+- **Tested**: two new tests for the order of samples, with reads that split datagrams and samples in every way. They pass
+  without the change too, as it only makes it faster.
+
+### USRP: nothing is allocated while streaming
+
+- **Why**: every send and receive allocated memory, which is quick most of the time but may take long at the worst moment.
+- **What**: lists of buffers are reused, and the sample size is looked up once per stream. In `uhd_streams.*`,
+  `uhd_rx_channel.cpp`, `uhd_tx_channel.cpp`, `uhd_utils.*`. The templates in `mpipe.h` allocate once instead of growing.
+- **Effect**: from 2 allocations to 0 for channels, and from 3 to 1 for a pipe with 2 channels, or 0 when giving it `char*`.
+  About 25 ns less per call.
+- **Catch**: an open stream keeps the sample format it was opened with. Before, changing `CPU_SAMPLE_FORMAT` meanwhile made
+  the check of the sample size accept the wrong size. The text of that error changed.
+- **Still allocates**: dead channels of a b210, when a call has more samples than any before it. A receive that isn't
+  continuous looks up rates on them each time, so use `start()`.
+- **Tested**: `test_uhd_allocations.cpp` counts the allocations, on the fake USRP. It fails without the change.
+
+## Build time
+
+On branch `performance`. For a build with UHD, python, tests, examples and the TUI, on 16 threads:
+
+| | Before | After |
+|---|---|---|
+| Everything | 39 s | 25 s |
+| After changing `uhd_streams.cpp` | 7.2 s | 1.2 s |
+| After changing `time_tag.h`, which almost everything uses | 31 s | 16 s |
+| Everything again after deleting the build folder, with ccache | - | 7 s (gcc), 3 s (clang) |
+
+None of it changes the finished library, or how fast it runs.
+
+### Programs aren't linked again when only the library changed
+
+- **Why**: linking the python module takes 4.6 s, as it is optimized at that point. This happened after every change.
+- **What**: `CMAKE_LINK_DEPENDS_NO_SHARED` in `CMakeLists.txt`. Programs load the new library when they start anyway.
+- **Catch**: none known. Changing a header still builds whatever uses it.
+
+### The library is compiled once
+
+- **Why**: the tests compiled all of the library, and parts of the TUI, a second time.
+- **What**: `mantis_objects` and `mantis_tui_core` in `CMakeLists.txt` are used by both. Also `tests/` and `tui/CMakeLists.txt`.
+- **Catch**: none known. pip builds are as before.
+
+### Big headers are precompiled
+
+- **Why**: UHD, json and the standard library were read again for each file.
+- **What**: `MANTIS_PRECOMPILED_HEADERS` in `CMakeLists.txt`, for the library, the TUI's core and the tests. Not for the
+  examples, the CLI and the python bindings. They are stored in the build folder.
+- **Catch**: a missing `#include` isn't noticed. `-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON` turns it off, and the CI job "uhd with
+  dpdk" does so to find those.
+
+### ccache is used if it's installed
+
+- **What**: `CMakeLists.txt` looks for it. Nothing installs it. `-DCMAKE_CXX_COMPILER_LAUNCHER=` turns it off.
+- **Why the extra flags**: ccache can't store files that use precompiled headers without them.
+- **Catch**: the first build is a bit slower, and the cache takes up to 5 GB, outside of the project (see `ccache -s`).
+
+### What was tested
+
+All tests pass on Linux: 82 without UHD, 108 with UHD 4.6, 110 with DPDK as well. Also with clang, without precompiled
+headers, and with ASan/UBSan and TSan. It compiles with libc++. A pip-like build, installing, and using the installed library
+from another project work. **Not tried**: a Mac, a radio, CI on GitHub, and `pip install` itself.
+
+With the sanitizers the python tests need the sanitizer's library preloaded, and `detect_leaks=0`, because of what python
+modules allocate when they are loaded. GCC 13 also needs `-DMANTIS_WERROR=OFF` with ASan, for a false warning in
+`async_mtx_metadata_errors.cpp` that was there before.
+
+Tried, but left out for now: caching inside of `docker build`, which needs BuildKit. It took 6 s instead of 26 after changing
+one file.

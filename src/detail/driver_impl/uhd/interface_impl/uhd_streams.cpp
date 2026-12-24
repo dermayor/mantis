@@ -32,7 +32,8 @@ namespace {
 mantis::driver_impl::uhd_i::uhd_rx_stream::uhd_rx_stream(uhd::usrp::multi_usrp::sptr _source,
                                                          std::vector<size_t> _channels, std::vector<size_t> _dead)
     : source(std::move(_source)), channels(std::move(_channels)), dead(std::move(_dead)),
-      streamer(this->source->get_rx_stream(get_stream_args(this->channels, this->dead))), trash(this->dead.size()) {}
+      streamer(this->source->get_rx_stream(get_stream_args(this->channels, this->dead))),
+      sample_size(utils::get_sample_size()), trash(this->dead.size()) {}
 
 mantis::driver_impl::uhd_i::uhd_rx_stream::~uhd_rx_stream() {
     if (!this->streaming) {
@@ -68,9 +69,9 @@ double mantis::driver_impl::uhd_i::uhd_rx_stream::issue_start(uhd::stream_cmd_t 
     return delay;
 }
 
-size_t mantis::driver_impl::uhd_i::uhd_rx_stream::receive(const std::vector<char*>& buffs, size_t sample_size,
+size_t mantis::driver_impl::uhd_i::uhd_rx_stream::receive(const std::vector<char*>& buffs, size_t _sample_size,
                                                           size_t num_samples, go::mrx_metadata& rx_metadata) {
-    uhd_i::validate_sample_size(sample_size);
+    uhd_i::validate_sample_size(_sample_size, this->sample_size);
     while (this->stopping) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -84,14 +85,14 @@ size_t mantis::driver_impl::uhd_i::uhd_rx_stream::receive(const std::vector<char
         delay = this->issue_start(cmd, uhd_md.has_time_spec ? std::optional(uhd_md.time_spec) : std::nullopt);
     }
 
-    std::vector<void*> all_buffs(buffs.begin(), buffs.end());
+    this->all_buffs.assign(buffs.begin(), buffs.end());
     for (auto& buff : this->trash) {
-        buff.resize(std::max(buff.size(), num_samples * sample_size));
-        all_buffs.push_back(buff.data());
+        buff.resize(std::max(buff.size(), num_samples * this->sample_size));
+        this->all_buffs.push_back(buff.data());
     }
 
     const size_t received =
-        this->streamer->recv(all_buffs, num_samples, uhd_md, rx_metadata.timeout + delay, rx_metadata.one_packet);
+        this->streamer->recv(this->all_buffs, num_samples, uhd_md, rx_metadata.timeout + delay, rx_metadata.one_packet);
     go::mrx_metadata::from_uhd_md_rx(rx_metadata, uhd_md);
     return received;
 }
@@ -124,7 +125,7 @@ void mantis::driver_impl::uhd_i::uhd_rx_stream::stop() {
     // whatever is left would otherwise be returned by the next receive
     const size_t max_samples = this->streamer->get_max_num_samps();
     const size_t channel_count = this->channels.size() + this->dead.size();
-    std::vector<std::vector<char>> dropped(channel_count, std::vector<char>(max_samples * utils::get_sample_size()));
+    std::vector<std::vector<char>> dropped(channel_count, std::vector<char>(max_samples * this->sample_size));
     std::vector<void*> buffs;
     for (auto& buff : dropped) {
         buffs.push_back(buff.data());
@@ -140,7 +141,8 @@ void mantis::driver_impl::uhd_i::uhd_rx_stream::stop() {
 mantis::driver_impl::uhd_i::uhd_tx_stream::uhd_tx_stream(uhd::usrp::multi_usrp::sptr _source,
                                                          std::vector<size_t> _channels, std::vector<size_t> _dead)
     : source(std::move(_source)), channels(std::move(_channels)), dead(std::move(_dead)),
-      streamer(this->source->get_tx_stream(get_stream_args(this->channels, this->dead))) {
+      streamer(this->source->get_tx_stream(get_stream_args(this->channels, this->dead))),
+      sample_size(utils::get_sample_size()) {
     for (const size_t channel : this->dead) {
         this->dead_gains.push_back(this->source->get_tx_gain(channel));
         this->source->set_tx_gain(this->source->get_tx_gain_range(channel).start(), channel);
@@ -158,9 +160,9 @@ mantis::driver_impl::uhd_i::uhd_tx_stream::~uhd_tx_stream() {
     }
 }
 
-size_t mantis::driver_impl::uhd_i::uhd_tx_stream::send(const std::vector<const char*>& buffs, size_t sample_size,
+size_t mantis::driver_impl::uhd_i::uhd_tx_stream::send(const std::vector<const char*>& buffs, size_t _sample_size,
                                                        size_t num_samples, go::mtx_metadata& tx_metadata) {
-    uhd_i::validate_sample_size(sample_size);
+    uhd_i::validate_sample_size(_sample_size, this->sample_size);
     if (!this->in_burst) {
         // the rate of dead channels isn't up to the user, but has to match for the streamer to work
         for (const size_t channel : this->dead) {
@@ -171,23 +173,23 @@ size_t mantis::driver_impl::uhd_i::uhd_tx_stream::send(const std::vector<const c
         }
     }
 
-    std::vector<const void*> all_buffs(buffs.begin(), buffs.end());
+    this->all_buffs.assign(buffs.begin(), buffs.end());
     if (!this->dead.empty()) {
         // uhd reads a sample even if there is nothing to send
-        this->zeros.resize(std::max(this->zeros.size(), std::max<size_t>(num_samples, 1) * sample_size));
-        all_buffs.insert(all_buffs.end(), this->dead.size(), this->zeros.data());
+        this->zeros.resize(std::max(this->zeros.size(), std::max<size_t>(num_samples, 1) * this->sample_size));
+        this->all_buffs.insert(this->all_buffs.end(), this->dead.size(), this->zeros.data());
     }
 
     uhd::tx_metadata_t uhd_md = tx_metadata.convert_to_uhd_md_tx();
     double timeout = tx_metadata.timeout;
-    if (!this->in_burst && num_samples > 0 && !uhd_md.has_time_spec && all_buffs.size() > 1) {
+    if (!this->in_burst && num_samples > 0 && !uhd_md.has_time_spec && this->all_buffs.size() > 1) {
         // several channels are only aligned if they start at a set time
         uhd_md.start_of_burst = true;
         uhd_md.has_time_spec = true;
         uhd_md.time_spec = this->source->get_time_now() + uhd::time_spec_t(ALIGNED_START_DELAY_S);
         timeout += ALIGNED_START_DELAY_S;
     }
-    const size_t sent = this->streamer->send(all_buffs, num_samples, uhd_md, timeout);
+    const size_t sent = this->streamer->send(this->all_buffs, num_samples, uhd_md, timeout);
 
     if (tx_metadata.end_of_burst && sent == num_samples) {
         this->in_burst = false;

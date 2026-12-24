@@ -13,10 +13,11 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
   pipes, and a fake USRP for tests.
 - DPDK support is on the local branch `dpdk-support`, on top of `overnight-review`. See the end of
   `OVERNIGHT_CHANGELOG.md`.
+- Speed and build time fixes are on the local branch `performance`, on top of `dpdk-support`. Same place in the changelog.
 
 ## What was and wasn't tested
 
-- Passing on Linux: 79 tests without UHD, 103 with UHD 4.6, 105 with DPDK as well. Also clang, ASan/UBSan and TSan. ASan needs
+- Passing on Linux: 82 tests without UHD, 108 with UHD 4.6, 110 with DPDK as well. Also clang, ASan/UBSan and TSan. ASan needs
   `ASAN_OPTIONS=verify_asan_link_order=0` for `uhd_binaries`, as the test preloads the fake USRP.
 - DPDK was run in a virtual machine up to where a radio would have to answer.
 - Passing on an M1 Mac (macOS 27.2) without UHD: all 76 tests of `overnight-review`. UHD, `scripts/install_local.sh` and the

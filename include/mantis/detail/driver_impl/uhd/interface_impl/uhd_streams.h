@@ -42,6 +42,7 @@ namespace mantis::driver_impl::uhd_i {
         std::vector<size_t> channels;
         std::vector<size_t> dead;
         uhd::rx_streamer::sptr streamer;
+        const size_t sample_size; //!< of the format that the streamer was created with, in bytes
 
         std::mutex lock; // a uhd streamer may only be used by a single thread
         //! makes receive let stop go first, as otherwise a thread receiving in a loop may never let go of the lock
@@ -49,6 +50,8 @@ namespace mantis::driver_impl::uhd_i {
         bool streaming{false};
         double start_delay{0};                // added to the timeout of the first receive
         std::vector<std::vector<char>> trash; // samples of dead channels
+        //! buffers of the current receive, a member so that its memory is reused. Guarded by lock
+        std::vector<void*> all_buffs;
     };
 
     /**
@@ -76,8 +79,11 @@ namespace mantis::driver_impl::uhd_i {
         std::vector<size_t> channels;
         std::vector<size_t> dead;
         uhd::tx_streamer::sptr streamer;
+        const size_t sample_size; //!< of the format that the streamer was created with, in bytes
         bool in_burst{false};
-        std::vector<char> zeros;        // sent by dead channels
+        std::vector<char> zeros; // sent by dead channels
+        //! buffers of the current send, a member so that its memory is reused
+        std::vector<const void*> all_buffs;
         std::vector<double> dead_gains; // from before they were dead, same order as dead
     };
 

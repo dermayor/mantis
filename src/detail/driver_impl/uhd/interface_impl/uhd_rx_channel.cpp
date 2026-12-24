@@ -3,7 +3,10 @@
 
 size_t mantis::driver_impl::uhd_i::uhd_rx_channel::receive(char* data, size_t sample_size, size_t num_samples,
                                                            go::mrx_metadata& rx_metadata) {
-    return this->require(this->stream)->receive({data}, sample_size, num_samples, rx_metadata);
+    // reused, as allocating may take long at the worst moment. By thread, as several may receive from one channel
+    thread_local std::vector<char*> buffs(1);
+    buffs.front() = data;
+    return this->require(this->stream)->receive(buffs, sample_size, num_samples, rx_metadata);
 }
 
 mantis::errors::error_code mantis::driver_impl::uhd_i::uhd_rx_channel::start(std::optional<time_tag> start_time) {

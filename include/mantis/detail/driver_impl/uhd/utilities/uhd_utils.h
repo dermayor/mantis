@@ -18,11 +18,13 @@ namespace mantis::driver_impl::uhd_i {
     bool healthcheck(uhd::usrp::multi_usrp::sptr sdr_ptr);
 
     /**
-     * @brief uhd streamers write/read samples of the configured CPU_SAMPLE_FORMAT regardless of the buffer type, so a
-     * mismatch means going out of bounds of said buffer
+     * @brief uhd streamers write/read samples of the CPU_SAMPLE_FORMAT they were created with, regardless of the buffer
+     * type, so a mismatch means going out of bounds of said buffer
+     * @param sample_size size of the samples given by the user
+     * @param expected size of the samples of the streamer
      * @throw mantis::runtime_error on mismatch
      */
-    void validate_sample_size(size_t sample_size);
+    void validate_sample_size(size_t sample_size, size_t expected);
 
     //! all discrete rates, and the edges of every continuous range
     [[nodiscard]] std::vector<double> get_rates(const uhd::meta_range_t& ranges);

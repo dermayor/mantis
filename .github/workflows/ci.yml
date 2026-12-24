@@ -32,7 +32,8 @@ jobs:
           - name: uhd with dpdk
             packages: libuhd-dev libdpdk-dev pkg-config
             drivers: uhd
-            flags: -DMANTIS_DPDK=ON
+            # without precompiled headers, as they hide a missing #include
+            flags: -DMANTIS_DPDK=ON -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies

@@ -15,8 +15,7 @@ if(NOT ftxui_FOUND)
   set_directory_properties(PROPERTIES COMPILE_OPTIONS "${MANTIS_COMPILE_OPTIONS}")
 endif()
 
-add_executable(mantis_tui main.cpp dpdk.cpp settings.cpp stream.cpp)
-mantis_set_script_dirs()
+add_executable(mantis_tui main.cpp $<TARGET_OBJECTS:mantis_tui_core>)
 target_link_libraries(mantis_tui PRIVATE mantis nlohmann_json::nlohmann_json Threads::Threads ftxui::component)
 set_target_properties(mantis_tui PROPERTIES OUTPUT_NAME mantis-tui RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 

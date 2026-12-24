@@ -5,6 +5,7 @@
 #include <mantis/detail/driver_impl/virtual/socket/net_utils/msocket.h>
 #include <mantis/detail/utilities/exceptions.h>
 #include <memory>
+#include <netinet/tcp.h>
 #include <numeric>
 #include <thread>
 
@@ -118,6 +119,69 @@ TEST_CASE("udp datagrams larger than the recv buffer aren't truncated") {
         REQUIRE(server.recv(received.data() + i, 64, 8, 1) == net::msocket::io_result{ec::SUCCESS, 64});
     }
     CHECK(received == data);
+}
+
+TEST_CASE("small reads of several udp datagrams stay in order") {
+    const auto params = make_params(SOCK_DGRAM);
+    net::msocket server(params), client(params);
+    REQUIRE(server.bind() == ec::SUCCESS);
+
+    const auto data = make_data(30'000);
+    for (size_t i = 0; i < data.size(); i += 10'000) {
+        REQUIRE(client.send(data.data() + i, 10'000, 8, 1).first == ec::SUCCESS);
+    }
+    // neither divides a datagram, and 60 isn't made of whole samples, so parts are carried over in every way
+    std::vector<char> received(data.size());
+    size_t total = 0;
+    for (size_t size = 60; total < data.size(); size = size == 60 ? 1016 : 60) {
+        size = std::min(size, data.size() - total);
+        const auto [err, bytes] = server.recv(received.data() + total, size, 8, 1);
+        REQUIRE(err == ec::SUCCESS);
+        REQUIRE(bytes == size - size % 8);
+        total += bytes;
+    }
+    CHECK(received == data);
+}
+
+TEST_CASE("a udp recv larger than any datagram") {
+    const auto params = make_params(SOCK_DGRAM);
+    net::msocket server(params), client(params);
+    REQUIRE(server.bind() == ec::SUCCESS);
+
+    const auto data = make_data(100'000);
+    std::vector<char> received(data.size());
+    net::msocket::io_result result;
+    std::thread receiver([&]() { result = server.recv(received.data(), received.size(), 8, 5); });
+    for (size_t i = 0; i < data.size(); i += 5'000) {
+        CHECK(client.send(data.data() + i, 5'000, 8, 1).first == ec::SUCCESS);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1)); // or the socket buffer may overflow
+    }
+    receiver.join();
+    CHECK(result == net::msocket::io_result{ec::SUCCESS, data.size()});
+    CHECK(received == data);
+}
+
+TEST_CASE("small tcp blocks aren't held back") {
+    const auto params = make_params(SOCK_STREAM);
+    net::msocket server(params), client(params);
+    REQUIRE(server.bind() == ec::SUCCESS);
+    REQUIRE(client.connect(1) == ec::SUCCESS);
+
+    // there is no delay to measure on loopback, so look for the socket and check its options
+    bool found = false;
+    for (int fd = 0; fd < 1024; fd++) {
+        sockaddr_in peer{};
+        socklen_t len = sizeof(peer);
+        if (getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &len) != 0 || ntohs(peer.sin_port) != params.port) {
+            continue;
+        }
+        found = true;
+        int no_delay = 0;
+        len = sizeof(no_delay);
+        REQUIRE(getsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &no_delay, &len) == 0);
+        CHECK(no_delay != 0);
+    }
+    CHECK(found);
 }
 
 TEST_CASE("connect to no one fails within the timeout") {
