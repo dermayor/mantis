@@ -15,8 +15,9 @@ namespace mantis::metadata_errors {
     enum class MANTIS_API async_mtx_metadata_error_codes {
         //! Burst Successfully transmitted
         BURST_ACK = 0x1,
-        //! Underflow, Not receiving samples fast enough
-        UNDERFLOW = 0x2,
+        //! Underflow, Not receiving samples fast enough.
+        //! Not just UNDERFLOW, which is a macro in math.h on macOS
+        BUFFER_UNDERFLOW = 0x2,
         //! Packet loss between host and device
         SEQ_ERROR = 0x4,
         //! Packet was Late, expired timespec

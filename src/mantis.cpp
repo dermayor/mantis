@@ -209,7 +209,7 @@ static int run_rx(const mantis::params::msdr_params& params, const options& opts
         }
 
         const size_t received = channel->receive(buff.data(), sample_size, to_receive, metadata);
-        overflows += metadata.code == mantis::metadata_errors::mrx_metadata_error_codes::OVERFLOW;
+        overflows += metadata.code == mantis::metadata_errors::mrx_metadata_error_codes::BUFFER_OVERFLOW;
         samples_left -= std::min(samples_left, received);
 
         if (!file.write(buff.data(), static_cast<std::streamsize>(received * sample_size))) {

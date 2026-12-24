@@ -19,7 +19,9 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 - Passing on Linux: 79 tests without UHD, 103 with UHD 4.6, 105 with DPDK as well. Also clang, ASan/UBSan and TSan. ASan needs
   `ASAN_OPTIONS=verify_asan_link_order=0` for `uhd_binaries`, as the test preloads the fake USRP.
 - DPDK was run in a virtual machine up to where a radio would have to answer.
-- **Never run**: a real radio, a real Mac, and CI on GitHub (the workflows only exist locally).
+- Passing on an M1 Mac (macOS 27.2) without UHD: all 76 tests of `overnight-review`. UHD, `scripts/install_local.sh` and the
+  `dpdk-support` branch weren't tried on it.
+- **Never run**: a real radio, and CI on GitHub (the workflows only exist locally).
 - The fake USRP only has the restrictions we found in the source of UHD. Passing on it doesn't prove that a radio works.
 - Without a test: releasing the GIL when taking channels in python, and the TUI waiting for all channels to finish sending.
 

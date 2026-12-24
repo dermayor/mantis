@@ -166,7 +166,7 @@ In python `pipe.receive(buffer, metadata)` and `pipe.send(buffer, metadata)` tak
 
 Without `start()` every `receive` asks the SDR for a separate block, and whatever arrives between two calls is lost. After
 `start()` consecutive calls return consecutive samples. If they aren't received fast enough the metadata's code is
-`OVERFLOW`. Both channels and pipes have `start` and `stop`.
+`BUFFER_OVERFLOW` (`OVERFLOW` in python). Both channels and pipes have `start` and `stop`.
 
 ### B200 series
 

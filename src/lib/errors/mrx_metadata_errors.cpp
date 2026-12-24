@@ -13,7 +13,7 @@ mantis::metadata_errors::get_mrx_metadata_err_code_map() {
         {mrx_metadata_error_codes::TIMEOUT, "No data received by timeout"},
         {mrx_metadata_error_codes::LATE, "Stream command issued in past"},
         {mrx_metadata_error_codes::BROKEN_CHAIN, "Expected another stream command"},
-        {mrx_metadata_error_codes::OVERFLOW, "Internal buffer full and not being emptied fast enough"},
+        {mrx_metadata_error_codes::BUFFER_OVERFLOW, "Internal buffer full and not being emptied fast enough"},
         {mrx_metadata_error_codes::ALIGNMENT, "Multi-channel alignment failed"},
         {mrx_metadata_error_codes::BAD_PACKET, "Packet could not be parsed"}};
 
