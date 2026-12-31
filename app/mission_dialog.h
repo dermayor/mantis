@@ -29,6 +29,7 @@ namespace mantis::app {
          * @throw mantis::runtime_error if a field isn't a number, or not a list of channels
          */
         [[nodiscard]] engine::mission get_mission() const;
+        //! fill the form
         void set_mission(const engine::mission& mission);
 
         //! save it and close, or show what is wrong with it
@@ -44,9 +45,11 @@ namespace mantis::app {
             QLineEdit* rate;
             QLineEdit* gain;
         };
+        //! create the fields of a direction, not checked
         static direction_fields make_fields(const QString& title);
         //! read the common fields into rx_options or tx_options
         template <typename Options> static void read(const direction_fields& fields, Options& options);
+        //! the opposite of read
         template <typename Options> static void write(const direction_fields& fields, const Options& options);
         //! fill the list of SDRs, and select one
         void refresh_sdrs(const std::string& selected);
@@ -58,12 +61,12 @@ namespace mantis::app {
         QComboBox* sdr;
         direction_fields rx;
         file_field* rx_file;
-        QCheckBox* has_limit;
-        QLineEdit* limit;
+        QCheckBox* has_limit; // whether to stop at a size
+        QLineEdit* limit;     // bytes, of all files together
         direction_fields tx;
-        QComboBox* tx_source;
+        QComboBox* tx_source; // file or CW
         file_field* tx_file;
         QCheckBox* repeat;
-        QLabel* error;
+        QLabel* error; // why it couldn't be saved
     };
 } // namespace mantis::app

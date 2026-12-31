@@ -1,11 +1,16 @@
 stages:
   - build
 
+# otherwise installing tzdata may wait for someone to choose a time zone
+variables:
+  DEBIAN_FRONTEND: noninteractive
+
 .rules: &rules
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
+# qt6-base-dev is for the desktop app. Its tests don't need a screen
 build:
   stage: build
   image: ubuntu:24.04
@@ -16,9 +21,9 @@ build:
       git ca-certificates
       build-essential cmake python3-pybind11 pybind11-dev
       libboost-program-options-dev
-      nlohmann-json3-dev catch2 python3-dev
+      nlohmann-json3-dev catch2 python3-dev qt6-base-dev
   script:
-    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON -DMANTIS_APP=ON
     - cmake --build build -j $(nproc)
     - ctest --test-dir build --output-on-failure
 
@@ -32,9 +37,9 @@ build-uhd:
       git ca-certificates
       build-essential cmake libboost-program-options-dev
       nlohmann-json3-dev python3-pybind11 pybind11-dev
-      libuhd-dev catch2 python3-dev
+      libuhd-dev catch2 python3-dev qt6-base-dev
   script:
-    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON -DMANTIS_APP=ON
     - cmake --build build -j $(nproc)
     - ctest --test-dir build --output-on-failure
 

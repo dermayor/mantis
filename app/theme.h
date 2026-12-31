@@ -22,8 +22,11 @@ namespace mantis::app {
 
     //! everything virtual has this color, as in mantis-tui. These depend on the theme, so that they stay readable
     QColor virtual_color();
+    //! for text about anything that went wrong
     QColor error_color();
+    //! for text about what runs
     QColor good_color();
+    //! for text about what doesn't run, without anything being wrong
     QColor idle_color();
 
     //! what the state of a mission means, at a glance

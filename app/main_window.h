@@ -60,8 +60,9 @@ namespace mantis::app {
         //! replace the message boxes which only tell something, for tests
         void set_notice(notice new_notice) { this->tell = std::move(new_notice); }
 
-        //! select missions by name. The last one is shown
+        //! select missions by name, those that don't exist are ignored. The last one is shown
         void select(const std::vector<std::string>& names);
+
         /**
          * @brief start missions, after asking once whether existing files may be overwritten. If not, none of them
          * starts
@@ -69,8 +70,11 @@ namespace mantis::app {
          * Those that already run are left alone, and named in a single notice once the others were started.
          */
         void start(const std::vector<std::string>& names);
+        //! F5
         void start_selected() { this->start(this->get_selected()); }
+        //! same as start for all missions, also those that conflict: the log says why one of them didn't start
         void start_all();
+        //! F6. Doesn't wait for them to end, the table shows once they did
         void stop_selected();
         //! update everything that changes while missions run, called by the timer
         void refresh();
@@ -93,25 +97,31 @@ namespace mantis::app {
             std::chrono::steady_clock::time_point last;
         };
 
+        //! fill the toolbar, and set the keys
         void make_actions();
         //! the button in a row of the table, which either starts or stops the mission
         QPushButton* make_button(const std::string& name);
         //! make it show what it does now
         static void update_button(QPushButton& button, engine::stream_stats::state current);
+        //! names of all selected missions, in no particular order
         [[nodiscard]] std::vector<std::string> get_selected() const;
         //! name of the mission whose details are shown, empty if there is none
         [[nodiscard]] std::string get_current() const;
+        //! open the form for a mission, see mission_dialog for the parameters
         void edit(const std::string& name, bool copy);
+        //! asks first. The files of the missions are kept
         void remove_selected();
         //! add a line to the log. Not thread safe, see pending_log
         void add_log(const QString& text, const std::optional<QColor>& color = {});
+        //! show the settings and progress of the current mission below the table
         void show_details();
         //! text for the state column, and its color
         std::pair<QString, mission_light> describe_state(const std::string& name, const engine::stream_stats& stats);
+        //! only enable what can be done with the selected missions
         void update_actions();
 
         engine::mission_manager& manager;
-        question ask;
+        question ask; // message boxes, unless a test replaced them
         notice tell;
 
         QAction* edit_action = nullptr;
@@ -123,10 +133,10 @@ namespace mantis::app {
         QAction* stop_all_action = nullptr;
         QLabel* banner; // says that nothing is real
         QTableWidget* table;
-        QLabel* title;
+        QLabel* title; // of the details: mission, SDR, and dead channels
         direction_view* rx;
         direction_view* tx;
-        QPlainTextEdit* log;
+        QPlainTextEdit* log; // what happened since the app was opened, isn't saved
 
         std::map<std::string, movement> movements; // of running missions
 

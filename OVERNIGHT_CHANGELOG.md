@@ -352,6 +352,8 @@ doesn't use pins yet.
 - **A button in each row** starts or stops the mission, and there are two for all missions on top. Starting one that already
   runs (F5, start all) only says so. The button does what it shows, so it can't restart a mission that ended just before the
   click.
+- **CI** builds and tests the app on Linux, in the GitHub, Forgejo and GitLab files. The build jobs of all three were run as
+  written in clean Ubuntu 24.04 containers, not on a real CI. The last two also no longer wait for a time zone when installing.
 - **All missions are in one process**. A process per SDR would protect them from a crash of UHD, which virtual SDRs don't use.
 - **Catch**: a virtual SDR with 1 channel in each direction uses one file for both, so tx overwrites what rx reads. The app
   asks before it overwrites any file.

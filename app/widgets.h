@@ -43,6 +43,7 @@ namespace mantis::app {
 
         explicit file_field(kind kind, QWidget* parent = nullptr);
 
+        //! see to_absolute
         [[nodiscard]] std::string get_path() const;
         void set_path(const std::string& path);
 
