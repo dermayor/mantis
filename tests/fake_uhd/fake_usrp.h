@@ -10,6 +10,8 @@
  *
  * No device is found unless MANTIS_FAKE_USRP is set to b200 (a b210) or x300. Real ones never are.
  *
+ * It is a b210 unless MANTIS_FAKE_PRODUCT is set to another product of the b200 series.
+ *
  * MANTIS_FAKE_DPDK makes UHD claim that it was built with DPDK. Nothing uses it.
  *
  * It only knows the restrictions that we found in the source of UHD 4.6. Passing here doesn't mean that a real device
@@ -22,6 +24,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace fake {
@@ -126,12 +129,37 @@ namespace fake {
         void set_tx_gain(double gain, const std::string&, size_t num) override { this->tx.at(num).gain = gain; }
         double get_rx_gain(const std::string&, size_t num) override { return this->rx.at(num).gain; }
         double get_tx_gain(const std::string&, size_t num) override { return this->tx.at(num).gain; }
+        //! a call to set_gpio_attr
+        struct gpio_call {
+            std::string attr;
+            uint32_t value, mask;
+            bool operator==(const gpio_call&) const = default;
+        };
+
+        //! forget earlier calls, and return them
+        std::vector<gpio_call> take_gpio_calls();
+
+        std::atomic<uint32_t> gpio_out{0}, gpio_ddr{0}; //!< state of the pins
+        std::atomic<uint32_t> gpio_in{0};               //!< what is connected to the inputs, set by tests
+        std::atomic<bool> gpio_fails{false};            //!< all calls throw
+        std::vector<std::string> gpio_src;              //!< radio that each pin of an x300 is connected to
+
+        //! like UHD this reads, changes and writes without a lock, so calls from several threads undo each other
+        void set_gpio_attr(const std::string& bank, const std::string& attr, uint32_t value, uint32_t mask,
+                           size_t) override;
+        uint32_t get_gpio_attr(const std::string& bank, const std::string& attr, size_t) override;
+        std::vector<std::string> get_gpio_src(const std::string& bank, size_t) override;
+        void set_gpio_src(const std::string& bank, const std::vector<std::string>& src, size_t) override;
+
         uhd::gain_range_t get_tx_gain_range(const std::string&, size_t) override { return {-10, 80, 1}; }
 
       private:
         //! throw if uhd wouldn't allow the streamer that was just created, or if its channels are already being
         //! streamed
         void validate(size_t new_channels);
+
+        std::mutex gpio_lock; // guards gpio_calls only
+        std::vector<gpio_call> gpio_calls;
 
         const bool is_b200;
         const double master_clock_rate; // 0 for automatic

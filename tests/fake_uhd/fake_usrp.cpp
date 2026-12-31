@@ -9,6 +9,7 @@
 #include <thread>
 #include <uhd/build_info.hpp>
 #include <uhd/device.hpp>
+#include <utility>
 
 namespace {
     constexpr double B200_MAX_CLOCK = 61.44e6; // for a single channel in each direction
@@ -33,6 +34,12 @@ namespace {
         const char* type = std::getenv("MANTIS_FAKE_USRP");
         return type != nullptr ? type : "";
     }
+
+    //! of the b200 series
+    std::string get_product() {
+        const char* product = std::getenv("MANTIS_FAKE_PRODUCT");
+        return product != nullptr ? product : "B210";
+    }
 } // namespace
 
 // ------------------------------------------------------------ replacements for libuhd
@@ -48,7 +55,7 @@ uhd::device_addrs_t uhd::device::find(const device_addr_t& hint, device_filter_t
     }
     device_addr_t address;
     address["type"] = type;
-    address["product"] = type == "b200" ? "B210" : "X310";
+    address["product"] = type == "b200" ? get_product() : "X310";
     address["serial"] = "FAKE01";
     if (type != "b200") {
         address["addr"] = "192.168.40.2";
@@ -71,7 +78,8 @@ uhd::usrp::multi_usrp::sptr uhd::usrp::multi_usrp::make(const device_addr_t& add
 uhd::device_addr_t fake::last_find;
 
 fake::usrp::usrp(const uhd::device_addr_t& _address, bool _is_b200)
-    : address(_address), is_b200(_is_b200), master_clock_rate(address.cast<double>("master_clock_rate", 0)) {}
+    : address(_address), gpio_src(12, "RFB"), is_b200(_is_b200),
+      master_clock_rate(address.cast<double>("master_clock_rate", 0)) {}
 
 std::shared_ptr<fake::usrp> fake::usrp::get() { return last_usrp.lock(); }
 
@@ -160,6 +168,46 @@ uhd::tune_result_t fake::usrp::set_tx_freq(const uhd::tune_request_t& request, s
     this->tx.at(num).freq = request.target_freq;
     return {};
 }
+
+// ------------------------------------------------------------ gpio
+std::vector<fake::usrp::gpio_call> fake::usrp::take_gpio_calls() {
+    std::lock_guard guard(this->gpio_lock);
+    return std::exchange(this->gpio_calls, {});
+}
+
+void fake::usrp::set_gpio_attr(const std::string& bank, const std::string& attr, uint32_t value, uint32_t mask,
+                               size_t) {
+    if (bank != "FP0" || this->gpio_fails) {
+        throw uhd::runtime_error("The hardware has no GPIO bank " + bank);
+    }
+    {
+        std::lock_guard guard(this->gpio_lock);
+        this->gpio_calls.push_back({attr, value, mask});
+    }
+    if (attr != "OUT" && attr != "DDR") {
+        return;
+    }
+    auto& reg = attr == "OUT" ? this->gpio_out : this->gpio_ddr;
+    const uint32_t current = reg;
+    std::this_thread::yield();
+    reg = (current & ~mask) | (value & mask);
+}
+
+uint32_t fake::usrp::get_gpio_attr(const std::string& bank, const std::string& attr, size_t) {
+    if (bank != "FP0" || attr != "READBACK" || this->gpio_fails) {
+        throw uhd::runtime_error("The hardware has no gpio attribute " + attr);
+    }
+    return (this->gpio_out & this->gpio_ddr) | (this->gpio_in & ~this->gpio_ddr);
+}
+
+std::vector<std::string> fake::usrp::get_gpio_src(const std::string& bank, size_t) {
+    if (this->is_b200 || bank != "FP0") {
+        throw uhd::not_implemented_error("get_gpio_src() not implemented for this motherboard!");
+    }
+    return this->gpio_src;
+}
+
+void fake::usrp::set_gpio_src(const std::string&, const std::vector<std::string>& src, size_t) { this->gpio_src = src; }
 
 // ------------------------------------------------------------ rx
 void fake::rx_streamer::issue_stream_cmd(const uhd::stream_cmd_t& cmd) {

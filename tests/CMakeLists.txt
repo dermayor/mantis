@@ -7,6 +7,7 @@ add_executable(
   test_config.cpp
   test_device_manager.cpp
   test_errors.cpp
+  test_gpio.cpp
   test_msdr_params.cpp
   test_msocket.cpp
   test_pipes.cpp

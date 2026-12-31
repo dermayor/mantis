@@ -1,5 +1,6 @@
 #include "pybind/bindings/bindings.hpp"
 #include "pybind/classes/async_mtx_metadata.hpp"
+#include "pybind/classes/gpio.hpp"
 #include "pybind/classes/mrx_metadata.hpp"
 #include "pybind/classes/mtx_metadata.hpp"
 #include "pybind/classes/time_tag.hpp"
@@ -26,6 +27,7 @@ PYBIND11_MODULE(mantis, m) {
     bind_async_tx_metadata(m);
     bind_rx_metadata(m);
     bind_channel_usage(m);
+    bind_gpio(m);
     bind_tx_channel(m);
     bind_rx_channel(m);
     bind_mpipe(m);

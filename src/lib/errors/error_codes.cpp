@@ -36,7 +36,13 @@ const std::unordered_map<mantis::errors::error_code, const std::string>& mantis:
         {error_code::UNSUPPORTED_CHANNEL_LAYOUT, "SDR can't stream these channels along with those in use"},
         {error_code::STREAM_FAILURE, "Failed to create stream"},
         {error_code::ALREADY_STREAMING, "Already streaming"},
-        {error_code::DPDK_UNAVAILABLE, "DPDK was requested but can't be used"}};
+        {error_code::DPDK_UNAVAILABLE, "DPDK was requested but can't be used"},
+        {error_code::GPIO_UNAVAILABLE, "SDR has no GPIO"},
+        {error_code::INVALID_GPIO, "No such GPIO pin"},
+        {error_code::GPIO_IN_USE, "GPIO pin is in use"},
+        {error_code::GPIO_NOT_OUTPUT, "GPIO pin is not an output"},
+        {error_code::GPIO_FAILURE, "Failed to use GPIO pin"},
+        {error_code::CHANNEL_CLOSED, "The channel it belongs to was closed"}};
     return error_code_map;
 }
 

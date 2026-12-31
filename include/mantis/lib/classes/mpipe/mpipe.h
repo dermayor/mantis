@@ -4,6 +4,7 @@
 #include <mantis/lib/classes/mchannel/mrx_channel.h>
 #include <mantis/lib/classes/mchannel/mtx_channel.h>
 #include <mantis/lib/classes/mpipe/mpipe_init_params.h>
+#include <mantis/lib/classes/msdr/msdr_control.h>
 #include <mantis/lib/driver_specific/interfaces/i_stream.h>
 #include <memory>
 #include <optional>
@@ -66,6 +67,12 @@ namespace mantis::go {
 
         //! same as get_dead_tx_channels. Whatever they receive is dropped
         [[nodiscard]] const std::vector<size_t>& get_dead_rx_channels() const { return this->dead_rx_channels; }
+
+        //! controls what belongs to the whole SDR, i.e. GPIO. All channels of the pipe have the same one
+        [[nodiscard]] const msdr_control::sptr& get_control() const;
+
+        //! whether the SDR has GPIO pins, see get_control
+        [[nodiscard]] bool has_gpio() const { return this->get_control()->has_gpio(); }
 
         //! true as long as all channels are valid
         [[nodiscard]] bool is_valid() const;

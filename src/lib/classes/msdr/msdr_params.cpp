@@ -3,6 +3,7 @@
 #include <charconv>
 #include <mantis/detail/utilities/exceptions.h>
 #include <mantis/detail/utilities/prints.h>
+#include <mantis/lib/driver_specific/interfaces/i_gpio.h>
 #include <ostream>
 #include <vector>
 
@@ -145,6 +146,10 @@ mantis::errors::error_code mantis::params::msdr_params::from_str(const std::stri
             valid = parse_int(val, 0, MAX_VIRTUAL_CHANNELS, parsed.tx_channel_count);
         } else if (name == "rx_channel_count") {
             valid = parse_int(val, 0, MAX_VIRTUAL_CHANNELS, parsed.rx_channel_count);
+        } else if (name == "gpio_pin_num") {
+            int pin_num = 0;
+            valid = parse_int(val, 0, interfaces::i_gpio::MAX_PINS, pin_num);
+            parsed.gpio_pin_num = pin_num;
         } else {
             utils::pwarn("Ignoring unknown arg: " + name);
         }

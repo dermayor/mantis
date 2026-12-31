@@ -46,6 +46,9 @@ void bind_common_channel_methods(py::class_<mantis::interfaces::i_channel<T>, Ho
         .def("get_time_now", &mantis::interfaces::i_channel<T>::get_time_now)
         .def("get_channel_num", &mantis::interfaces::i_channel<T>::get_channel_num)
         .def("get_usage", &mantis::interfaces::i_channel<T>::get_usage, "what the channel is currently used for")
+        .def("get_control", &mantis::interfaces::i_channel<T>::get_control,
+             "Controls what belongs to the whole SDR, i.e. GPIO. Stops working once the channel is closed.")
+        .def("has_gpio", &mantis::interfaces::i_channel<T>::has_gpio, "Whether the SDR has GPIO pins.")
         .def("is_valid", &mantis::interfaces::i_channel<T>::is_valid)
         .def("invalidate", &mantis::interfaces::i_channel<T>::invalidate)
         .def("set_rate", &mantis::interfaces::i_channel<T>::set_rate)

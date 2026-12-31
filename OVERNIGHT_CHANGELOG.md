@@ -15,6 +15,7 @@ Later work, each in a section of its own further down. All of it is local:
 | macOS: build fix and renamed error codes | 146caf9 | `git show 146caf9` |
 | DPDK, Docker and TUI | 67cabda | `git show 67cabda` |
 | Speed, Build time | branch `performance` | `git diff dpdk-support performance` |
+| GPIO | branch `gpio` | `git diff performance gpio` |
 
 ## Read this first
 
@@ -109,7 +110,7 @@ Later work, each in a section of its own further down. All of it is local:
 - UHD rx: a time spec further away than `timeout` times out with the stream command still pending, and `one_packet` leaves
   samples behind. Needs hardware to fix safely.
 - Virtual channels aren't paced by sample rate: CW to a file writes GB/s.
-- Not done: msdr_control/GPIO (your design TODO is open), reconnecting SDRs (removed the undefined `reconnect_msdr`).
+- Not done: reconnecting SDRs (removed the undefined `reconnect_msdr`).
 - `SOCKET_CONECTION_FAILURE` typo is public API, so left alone.
 
 # After the overnight work (2026-12-24)
@@ -306,3 +307,25 @@ modules allocate when they are loaded. GCC 13 also needs `-DMANTIS_WERROR=OFF` w
 
 Tried, but left out for now: caching inside of `docker build`, which needs BuildKit. It took 6 s instead of 26 after changing
 one file.
+
+## GPIO
+
+On branch `gpio`, on top of `performance` (2026-12-31).
+
+- **What**: GPIO pins, taken through `get_control()` of a channel or pipe. `get_gpio(num)` gives a `gpio_pin` and
+  `get_gpio_group(nums)` a `gpio_group`. `has_gpio()` and `get_gpio_pins()` tell what there is. Same in python. See the README.
+- **Ownership**: a pin has one owner, tracked like channels are. It goes back to being an input and is free again once its
+  pointer is gone, or once its channel or pipe is closed. `get_channel_usage` has a new list `gpio`.
+- **Why a control per channel**, and not one per SDR: pins have to stop along with the channel they were taken through. All of
+  them share one `gpio_bank`, which has the lock and knows who has which pin.
+- **New error codes**: `GPIO_UNAVAILABLE`, `INVALID_GPIO`, `GPIO_IN_USE`, `GPIO_NOT_OUTPUT`, `GPIO_FAILURE`, `CHANNEL_CLOSED`.
+- **Pins of each SDR**: UHD is asked on the x300 series. On the b200 series it can't tell, so there is a table by product in
+  `uhd_gpio.cpp`. The plain B200 only has 8 and 9.
+- **Virtual**: `gpio_pin_num` in the params, args string or json (`GPIO_PIN_NUM`), and a new constructor of `msdr`.
+- `is_gpio_capable` and `gpio_pin_num` of the params are now filled in when an SDR is opened. Nothing did so before.
+- **Behavior change**: opening an X300 connects all pins of its front panel to radio A, in case something else had changed it.
+- **Left out**: pins that follow tx/rx, changing them at a set time (UHD would also delay the tuning of other channels), and
+  the X410/X440, which are still opened as an unknown device.
+- **Tested**: `test_gpio.cpp` on virtual SDRs, `test_uhd.cpp` on the fake USRP, and python. All tests pass on Linux: 91 without
+  UHD, 121 with UHD 4.6, and with DPDK, ASan/UBSan and TSan. The GPIO tests also pass with clang, and the new code compiles
+  with libc++. Tests fail when removing the lock and the closing of pins. **Not tried**: real pins, and a Mac.

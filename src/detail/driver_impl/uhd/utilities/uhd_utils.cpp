@@ -3,6 +3,7 @@
 //
 
 #include "mantis/detail/driver_impl/uhd/utilities/uhd_utils.h"
+#include "mantis/detail/driver_impl/uhd/interface_impl/uhd_gpio.h"
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_rx_channel.h"
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_streams.h"
 #include "mantis/detail/driver_impl/uhd/interface_impl/uhd_tx_channel.h"
@@ -63,14 +64,16 @@ mantis::go::msdr::sptr mantis::driver_impl::uhd_i::make_msdr(const uhd::usrp::mu
                                                              const params::msdr_params& params, size_t max_channels) {
     auto msdr = std::make_shared<go::msdr>(params);
     msdr->set_stream_factory(std::make_shared<uhd_stream_factory>(sdr_ptr));
+    msdr->set_gpio(uhd_gpio::make(sdr_ptr, params));
+    const auto msdr_params = msdr->get_params(); // now with GPIO
 
     for (size_t num = 0; num < std::min(sdr_ptr->get_tx_num_channels(), max_channels); num++) {
-        msdr->get_tx_channels().emplace_back(
-            std::make_shared<uhd_tx_channel>(params, params::mchannel_params{.channel_num = num}, sdr_ptr, address));
+        msdr->get_tx_channels().emplace_back(std::make_shared<uhd_tx_channel>(
+            msdr_params, params::mchannel_params{.channel_num = num}, sdr_ptr, address));
     }
     for (size_t num = 0; num < std::min(sdr_ptr->get_rx_num_channels(), max_channels); num++) {
-        msdr->get_rx_channels().emplace_back(
-            std::make_shared<uhd_rx_channel>(params, params::mchannel_params{.channel_num = num}, sdr_ptr, address));
+        msdr->get_rx_channels().emplace_back(std::make_shared<uhd_rx_channel>(
+            msdr_params, params::mchannel_params{.channel_num = num}, sdr_ptr, address));
     }
 
     msdr->update_channel_counts();

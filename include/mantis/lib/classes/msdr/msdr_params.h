@@ -36,6 +36,8 @@ static constexpr const char* default_str_param = "";
     PARAM(mgmt_addr, default_str_param)                                                                                \
     PARAM(second_addr, default_str_param)
 
+/* Set by mantis when an SDR is opened, so the results of find don't have them. gpio_pin_num may also be set by users,
+ * to give a virtual SDR GPIO pins. For their numbers see msdr_control::get_gpio_pins */
 #define MSDR_SPECIFIC_PARAMS                                                                                           \
     PARAM(tx_channel_num, size_t, 0)                                                                                   \
     PARAM(rx_channel_num, size_t, 0)                                                                                   \
@@ -114,7 +116,7 @@ namespace mantis::params {
          * @brief update new_params with fields from a given string, seperated by custom delimiter
          * @param args string args split by a common delimiter into key=val pairs. for example: "type=b200;name=JonKler"
          * In addition to the msdr params, the virtual params filename, host, port, socket_type, tx_channel_count and
-         * rx_channel_count are accepted. Unknown args are ignored with a warning
+         * rx_channel_count and gpio_pin_num are accepted. Unknown args are ignored with a warning
          * @param new_params params to parse args into
          * @param delimiter delimiter separating the args
          * @return INVALID_ARGUMENT if an arg is malformed (in which case new_params is left untouched)

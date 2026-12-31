@@ -138,6 +138,36 @@ flowchart TD
 
 A channel taken on its own is given its stream. Channels of a pipe aren't, which is why only the pipe can stream them.
 
+## GPIO
+
+Pins belong to an SDR and not to its channels, so there is a single `gpio_bank` per `msdr`. It knows who has which pin. Each
+time channels are taken they get a new `msdr_control`, whose session ends when they are closed.
+
+```mermaid
+flowchart LR
+    ch["channel, or pipe"] --> ctl[msdr_control] --> ses[gpio_session]
+    ctl -. "get_gpio / get_gpio_group" .-> pin["gpio_pin / gpio_group"] --> claim[gpio_claim] --> ses
+    ses --> bank[("gpio_bank<br/>one per SDR: lock, pins in use")]
+    msdr[msdr] --> bank --> drv["i_gpio<br/>uhd_gpio / virtual_gpio"]
+```
+
+What happens to a pin, which always is an input while no one has it:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Free
+    Free --> Input: get_gpio
+    Input --> Output: set_output
+    Output --> Input: set_input
+    Input --> Free: pointer dropped, or channel closed
+    Output --> Free: same, turned into an input first
+```
+
+The bank's lock is held during all calls to the driver: UHD reads the pins, changes some, and writes all of them back, so two
+threads would undo each other's changes even on different pins. When a channel is closed it is taken while holding the
+stream lock, never the other way around. An SDR that is released lets go of the driver, so a pin that someone forgot about
+doesn't keep the device open.
+
 ## Threads and locks
 
 ```mermaid
@@ -158,6 +188,7 @@ flowchart LR
 - A single channel isn't thread safe by itself: one thread per channel at a time. `recv_async_message` is the exception,
   and may be called while another thread is sending.
 - Taking and releasing channels holds the msdr's stream lock. Releasing doesn't need `device_manager::lock`.
+- GPIO pins, groups and controls are thread safe, and don't wait for streaming.
 - An invalidated SDR stays invalid. Reconnecting isn't implemented (`RECONNECTION_THREAD_SLEEP_TIME` is unused).
 - The python bindings release the GIL in all blocking calls.
 

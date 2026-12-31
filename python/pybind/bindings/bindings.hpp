@@ -15,9 +15,11 @@ inline void bind_channel_usage(py::module_& m) {
         .value("PIPE", channel_usage::PIPE, "part of a pipe")
         .value("DEAD", channel_usage::DEAD, "only on because the SDR can't work without it, can't be used");
 
-    py::class_<mantis::sdr_usage>(m, "sdr_usage", "usage of all channels of an SDR, by channel number")
+    py::class_<mantis::sdr_usage>(m, "sdr_usage",
+                                  "usage of all channels of an SDR, by channel number, and of its GPIO pins")
         .def_readonly("tx", &mantis::sdr_usage::tx)
-        .def_readonly("rx", &mantis::sdr_usage::rx);
+        .def_readonly("rx", &mantis::sdr_usage::rx)
+        .def_readonly("gpio", &mantis::sdr_usage::gpio, "numbers of the GPIO pins that are in use");
 }
 
 inline void bind_mpipe(py::module_& m) {
@@ -41,6 +43,9 @@ inline void bind_mpipe(py::module_& m) {
              "Numbers of tx channels which are only on because the SDR can't work without them.")
         .def("get_dead_rx_channels", &mpipe::get_dead_rx_channels,
              "Numbers of rx channels which are only on because the SDR can't work without them.")
+        .def("get_control", &mpipe::get_control,
+             "Controls what belongs to the whole SDR, i.e. GPIO. Stops working once the pipe is closed.")
+        .def("has_gpio", &mpipe::has_gpio, "Whether the SDR has GPIO pins.")
         .def("is_valid", &mpipe::is_valid)
         .def(
             "send",

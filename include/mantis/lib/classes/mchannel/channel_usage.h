@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <mantis/config.h>
 #include <string>
 #include <vector>
@@ -21,9 +22,11 @@ namespace mantis {
     //! "free", "single", "pipe" or "dead"
     [[nodiscard]] std::string MANTIS_API to_string(channel_usage usage);
 
-    //! usage of all channels of an SDR, by channel number
+    //! usage of all channels of an SDR, by channel number, and of its GPIO pins
     struct sdr_usage {
         std::vector<channel_usage> tx;
         std::vector<channel_usage> rx;
+        //! numbers of the GPIO pins that are in use
+        std::vector<size_t> gpio;
     };
 } // namespace mantis

@@ -125,6 +125,40 @@ class TestMantis(unittest.TestCase):
         self.assertEqual(len(pipe.get_tx_channels()), 1)
         self.assertTrue(pipe.is_valid())
 
+    def test_gpio(self):
+        errors = mantis.errors.error_code
+        params = make_params("gpio", filename=os.path.join(_dir.name, "gpio"), gpio_pin_num=4)
+        self.assertEqual(mantis.init(1, params), SUCCESS)
+        err, tx = mantis.get_tx_channel(params, 0)
+        self.assertEqual(err, SUCCESS)
+        self.assertTrue(tx.has_gpio())
+        control = tx.get_control()
+        self.assertEqual(control.get_gpio_pins(), [0, 1, 2, 3])
+
+        err, pin = control.get_gpio(2)
+        self.assertEqual(err, SUCCESS)
+        self.assertEqual(pin.write(True), errors.GPIO_NOT_OUTPUT)
+        self.assertEqual(pin.set_output(False), SUCCESS)
+        self.assertEqual(pin.write(True), SUCCESS)
+        self.assertEqual(pin.read(), (SUCCESS, True))
+        self.assertEqual(control.get_gpio(2), (errors.GPIO_IN_USE, None))
+        self.assertEqual(mantis.get_channel_usage(params)[1].gpio, [2])
+        del pin
+        gc.collect()
+
+        err, group = control.get_gpio_group([3, 2])
+        self.assertEqual(err, SUCCESS)
+        self.assertEqual(group.get_pins(), [3, 2])
+        self.assertEqual(group.set_output_all(False), SUCCESS)
+        self.assertEqual(group.write_levels([True, False]), SUCCESS)
+        self.assertEqual(group.read_all(), (SUCCESS, [True, False]))
+        self.assertEqual(group.write(2, True), SUCCESS)
+
+        del tx
+        gc.collect()
+        self.assertFalse(group.is_valid())
+        self.assertEqual(group.write_all(False), errors.CHANNEL_CLOSED)
+
     def test_multi_channel_pipe(self):
         params = make_params(
             "multi", type="b200", filename=os.path.join(_dir.name, "multi"), tx_channel_count=2, rx_channel_count=2

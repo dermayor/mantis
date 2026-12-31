@@ -14,6 +14,8 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 - DPDK support is on the local branch `dpdk-support`, on top of `overnight-review`. See the end of
   `OVERNIGHT_CHANGELOG.md`.
 - Speed and build time fixes are on the local branch `performance`, on top of `dpdk-support`. Same place in the changelog.
+- GPIO is on the local branch `gpio`, on top of `performance`, in the worktree `.worktrees/gpio`. Same place in the changelog.
+  Its first try on a radio: open a channel, take a pin, and measure it. Check that it's an input again after closing.
 
 ## What was and wasn't tested
 
