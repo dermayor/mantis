@@ -1,12 +1,14 @@
 #pragma once
 
 #include <arpa/inet.h>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <netinet/in.h>
 #include <string>
 #include <sys/socket.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -57,4 +59,12 @@ inline int get_free_port(int type = SOCK_STREAM) {
     getsockname(fd, reinterpret_cast<sockaddr*>(&address), &len);
     close(fd);
     return ntohs(address.sin_port);
+}
+
+//! wait up to 5 seconds. returns whether the condition was met
+template <typename Condition> bool wait_until(Condition condition) {
+    for (int i = 0; i < 500 && !condition(); i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return condition();
 }

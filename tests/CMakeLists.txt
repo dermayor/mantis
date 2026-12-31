@@ -6,13 +6,16 @@ add_executable(
   mantis_tests
   test_config.cpp
   test_device_manager.cpp
+  test_engine.cpp
   test_errors.cpp
+  test_missions.cpp
   test_msdr_params.cpp
   test_msocket.cpp
   test_pipes.cpp
   test_time_tag.cpp
   test_tui.cpp
   test_virtual_channels.cpp
+  $<TARGET_OBJECTS:mantis_engine>
   $<TARGET_OBJECTS:mantis_tui_core>
   $<TARGET_OBJECTS:mantis_objects>)
 target_precompile_headers(mantis_tests REUSE_FROM mantis_objects)
@@ -86,6 +89,13 @@ if(MANTIS_TUI)
   add_test(NAME tui_smoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_tui_smoke.py
                                   $<TARGET_FILE:mantis_tui>)
   set_tests_properties(tui_smoke PROPERTIES TIMEOUT 120)
+endif()
+
+if(MANTIS_APP)
+  find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
+  add_executable(mantis_app_tests test_app.cpp $<TARGET_OBJECTS:mantis_engine>)
+  target_link_libraries(mantis_app_tests PRIVATE mantis_app_ui Catch2::Catch2 Qt6::Test)
+  catch_discover_tests(mantis_app_tests PROPERTIES TIMEOUT 60)
 endif()
 
 if(PyMantisEnabled)

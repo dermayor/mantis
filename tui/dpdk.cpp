@@ -1,5 +1,5 @@
 #include "dpdk.h"
-#include "stream.h"
+#include "../engine/stream.h"
 #include <array>
 #include <cstdio>
 #include <filesystem>
@@ -48,7 +48,7 @@ std::vector<mantis::tui::network_card> mantis::tui::parse_cards(const std::strin
 
 mantis::tui::dpdk_info mantis::tui::check_dpdk() {
     dpdk_info info;
-    info.status = get_dpdk_status_safely();
+    info.status = engine::get_dpdk_status_safely();
     const auto script = find_script("configure_dpdk.sh");
     if (!script) {
         info.problem = "configure_dpdk.sh wasn't found. It is only available on Linux";

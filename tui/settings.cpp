@@ -1,5 +1,6 @@
 #include "settings.h"
-#include "stream.h"
+#include "../engine/files.h"
+#include "../engine/stream.h"
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -71,27 +72,7 @@ namespace mantis::tui {
         }
         config::check(data);
 
-        // write to the side and rename, so that the config is never left half written
-        std::error_code ec;
-        auto target = std::filesystem::weakly_canonical(path, ec); // replace what a symlink points to, not the symlink
-        if (ec) {
-            target = path;
-        }
-        std::filesystem::create_directories(target.parent_path(), ec);
-        const std::string temp = target.string() + ".tmp";
-        {
-            std::ofstream file(temp, std::ios::trunc);
-            file << data.dump(2) << "\n";
-            file.close();
-            if (!file) {
-                std::filesystem::remove(temp, ec);
-                throw mantis::runtime_error("Failed to write " + temp);
-            }
-        }
-        std::filesystem::rename(temp, target, ec);
-        if (ec) {
-            throw mantis::runtime_error("Failed to write " + path + ": " + ec.message());
-        }
-        apply_config(data);
+        engine::write_file_safely(path, data.dump(2) + "\n");
+        engine::apply_config(data);
     }
 } // namespace mantis::tui

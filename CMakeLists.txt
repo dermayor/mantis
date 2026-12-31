@@ -11,11 +11,15 @@ option(PYTHON "Build the python bindings" OFF)
 option(COMPILE_EXAMPLES "Build the C++ examples" OFF)
 option(MANTIS_TESTS "Build the tests, requires Catch2 3" OFF)
 option(MANTIS_TUI "Build the terminal ui (mantis-tui), downloads FTXUI if it isn't installed" OFF)
+option(MANTIS_APP "Build the desktop app (mantis-app), requires Qt 6.4 or newer. Linux only" OFF)
 option(MANTIS_DPDK "Link DPDK, so that USRPs can use it. Linux only, still has to be enabled by the config" OFF)
 # before anything else, so that it isn't hidden by another error like a missing UHD
 if(MANTIS_DPDK AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "MANTIS_DPDK can't be used on ${CMAKE_SYSTEM_NAME}, UHD only supports DPDK on Linux. "
                       "Remove -DMANTIS_DPDK=ON")
+endif()
+if(MANTIS_APP AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "MANTIS_APP isn't supported on ${CMAKE_SYSTEM_NAME} yet, use mantis-tui (-DMANTIS_TUI=ON)")
 endif()
 option(MANTIS_WERROR "Treat warnings as errors" ON)
 # a wheel may be used on a different machine than the one that built it
@@ -351,9 +355,18 @@ macro(mantis_set_script_dirs) # only affects targets of the current directory
       "MANTIS_INSTALLED_SCRIPTS=\"${CMAKE_INSTALL_FULL_DATADIR}/mantis\";MANTIS_SOURCE_SCRIPTS=\"${PROJECT_SOURCE_DIR}/scripts\"")
 endmacro()
 
+# what mantis-tui and mantis-app have in common: streaming, and missions. Doesn't depend on any ui, used by the tests as well
+if(MANTIS_TUI OR MANTIS_APP OR MANTIS_TESTS)
+  add_library(mantis_engine OBJECT engine/files.cpp engine/missions.cpp engine/stream.cpp)
+  target_link_libraries(mantis_engine PUBLIC Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
+  target_include_directories(mantis_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
+                                                   ${CMAKE_CURRENT_BINARY_DIR}/include)
+  target_precompile_headers(mantis_engine REUSE_FROM mantis_objects)
+endif()
+
 # the parts of mantis-tui that don't depend on its ui, used by the tests as well
 if(MANTIS_TUI OR MANTIS_TESTS)
-  add_library(mantis_tui_core OBJECT tui/dpdk.cpp tui/settings.cpp tui/stream.cpp)
+  add_library(mantis_tui_core OBJECT tui/dpdk.cpp tui/settings.cpp)
   target_link_libraries(mantis_tui_core PUBLIC Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
   target_include_directories(mantis_tui_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
                                                      ${CMAKE_CURRENT_BINARY_DIR}/include)
@@ -364,6 +377,11 @@ endif()
 # mantis-tui
 if(MANTIS_TUI)
   add_subdirectory(tui)
+endif()
+
+# mantis-app
+if(MANTIS_APP)
+  add_subdirectory(app)
 endif()
 
 

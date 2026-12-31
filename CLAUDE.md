@@ -8,7 +8,7 @@ Diagrams: `docs/architecture/README.md`. Config options and virtual SDR behavior
 ## Build and test
 
 ```bash
-cmake -S . -B build -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON
+cmake -S . -B build -DPYTHON=ON -DCOMPILE_EXAMPLES=ON -DMANTIS_TESTS=ON -DMANTIS_TUI=ON  # -DMANTIS_APP=ON for the app
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ctest --test-dir build -R "time_tag"        # by test name
@@ -33,8 +33,12 @@ ctest --test-dir build -R "time_tag"        # by test name
   `device_manager` singleton
 - `lib/driver_specific/interfaces`: what a driver implements. README has the steps for adding one
 - `src/mantis.cpp`: the CLI
-- `tui`: `mantis-tui`. `stream.*` (engine) and `settings.*` (config file) don't know about the UI and are tested in
-  `test_tui.cpp`; `main.cpp` is all of the UI (FTXUI). `test_tui_smoke.py` runs it in a pseudo terminal
+- `engine`: what the TUI and the app have in common, without any UI. `stream.*` streams between files and an SDR,
+  `missions.*` saves and runs missions. Tested in `test_engine.cpp` and `test_missions.cpp`
+- `tui`: `mantis-tui`. `settings.*` (config file) doesn't know about the UI and is tested in `test_tui.cpp`, as is streaming
+  the way the TUI does it; `main.cpp` is all of the UI (FTXUI). `test_tui_smoke.py` runs it in a pseudo terminal
+- `app`: `mantis-app`, the Qt desktop app (`-DMANTIS_APP=ON`, needs `qt6-base-dev`, Linux only). `test_app.cpp` tests it
+  without a screen. `MANTIS_SCREENSHOTS=<folder>` makes it save pictures of the windows
 - `scripts/install_dpdk.sh`, `scripts/configure_dpdk.sh`: change the system, so everything is shown first and needs a typed
   `yes`. Never run them on a real computer for testing: `test_configure_dpdk.py` uses a fake `/sys`, or use a VM
 - `scripts/build_docker.sh`: image with or without the TUI and UHD, by the `TUI` and `UHD` args of the `Dockerfile`
@@ -63,9 +67,13 @@ ctest --test-dir build -R "time_tag"        # by test name
 - Shared LO tuning inside a pipe and master clock changes are the user's responsibility: document, don't block.
 - `device_manager::lock` protects `connected_sdrs` and the static state of the device finders. Don't hold it during health
   checks.
-- `config::` variables aren't thread safe. The TUI changes them at runtime, so in `tui/stream.cpp` only touch them while
+- `config::` variables aren't thread safe. The TUI changes them at runtime, so in `engine/stream.cpp` only touch them while
   holding `config_lock`.
-- In the TUI a real device must never be silently replaced by a virtual one, see `virtual_override`.
+- In the TUI and the app a real device must never be silently replaced by a virtual one, see `virtual_override`. The app only
+  uses virtual SDRs until mantis was tested on radios (decided by the owner): `make_device` in `missions.cpp`.
+- Streams of the same SDR share it through `open_sdr` in `stream.cpp`, which counts its users. Opening, closing and counting
+  happen together under `config_lock`.
+- Nothing in `engine` may depend on Qt, as the TUI should be able to use missions on macOS later.
 - Print using `utils::pinfo/pwarn/perror`, not `std::cout`, so that the TUI can redirect it.
 - Blocking python bindings must release the GIL.
 - Don't allocate on every send/receive of the UHD driver, `test_uhd_allocations.cpp` counts it.

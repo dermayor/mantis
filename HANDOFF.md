@@ -14,6 +14,8 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 - DPDK support is on the local branch `dpdk-support`, on top of `overnight-review`. See the end of
   `OVERNIGHT_CHANGELOG.md`.
 - Speed and build time fixes are on the local branch `performance`, on top of `dpdk-support`. Same place in the changelog.
+- `mantis-app` is on the local branch `app`, on top of `performance`, in the worktree `.worktrees/app`. The branch `gpio` is
+  to be merged into it.
 
 ## What was and wasn't tested
 
@@ -33,6 +35,8 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 - The shared LO within a pipe, and changes of the master clock, are up to the user. Document them, don't block them.
 - UHD can't run exactly 3 channels of a B210, so mantis turns on the 4th. It's marked as dead in the pipe and the TUI.
 - The TUI stays quick and minimal.
+- `mantis-app`: Qt, Linux only and virtual SDRs only for now. Missions stop when it is closed, and can't run other programs yet.
+  How much is written is up to the user, there is only an optional limit when receiving.
 - `scripts/install_local.sh` is separate, the existing install scripts weren't to be reworked.
 
 ## Next

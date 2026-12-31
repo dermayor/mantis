@@ -18,6 +18,7 @@ ctest --test-dir build --output-on-failure
 | COMPILE_EXAMPLES | OFF     | build the C++ examples                                  |
 | MANTIS_TESTS     | OFF     | build the tests (requires Catch2 3)                     |
 | MANTIS_TUI       | OFF     | build mantis-tui. Downloads FTXUI if it isn't installed |
+| MANTIS_APP       | OFF     | build mantis-app (requires Qt 6.4). Linux only          |
 | MANTIS_DPDK      | OFF     | support DPDK, see [DPDK](#dpdk). Linux only             |
 | MANTIS_WERROR    | ON      | treat warnings as errors                                |
 | MANTIS_NATIVE    | ON      | optimize for the building machine. OFF when using pip   |
@@ -294,6 +295,61 @@ Run ```mantis --help``` for more details.
 - Virtual SDRs are slowed down to the sample rate
 - F6 shows what [DPDK](#dpdk) still needs, sets up a network card for it, and turns it on or off. Enter the address of the
   radio there, otherwise it can't be found. Devices which use DPDK are marked
+
+## Desktop app
+
+`mantis-app` saves **missions** and runs several of them at once. A mission is a named setup: an SDR, what to receive to a
+file, and/or what to transmit (a file, or a CW). Linux only, and **only virtual SDRs for now**: it never opens a radio.
+
+```bash
+sudo apt install qt6-base-dev
+cmake -S . -B build -DMANTIS_APP=ON
+cmake --build build -j
+./build/mantis-app
+```
+
+- Add an SDR first (SDRs...). It is a file or a socket, see [Virtual Functionality](#virtual-functionality). One that behaves
+  like a B200 series has the [same rules](#b200-series)
+- RX and TX of a mission, and several channels (`0,1`), are streamed together as a single pipe
+- **Missions can share an SDR** if they use different channels. One that needs a channel of a running mission, or writes to
+  the same file, doesn't start and says why. It never affects those that are running
+- Missions that are started together aren't aligned with each other. Channels that have to be belong in the same mission
+- **Max size** stops receiving once all files of the mission have that size together. It starts at 10 GB, untick it for no
+  limit. Whatever a virtual SDR writes while transmitting has no limit
+- A mission ends by itself once both of its directions are done. If one of them fails, both end
+- Starting asks before it overwrites files, except for those that missions wrote since the app was opened
+- Quitting stops all missions. Nothing starts by itself when the app is opened
+- Dark mode follows the desktop until you press its button. The choice is kept in `~/.config/mantis/mantis-app.conf`
+- F5 starts and F6 stops the selected missions, a double click edits
+
+### Missions file
+
+`~/.local/share/mantis/missions.json` (or in `$XDG_DATA_HOME`). `MANTIS_MISSIONS_FILE` sets a different path. It is separate
+from the [config](#config-file), which still decides the sample format. Close the app before editing it by hand. A file with a
+mistake in it is reported, and never overwritten.
+
+```json
+{
+  "version": 1,
+  "sdrs": [
+    {"name": "loop", "virtual": true, "type": "b200", "tx_channels": 2, "rx_channels": 2, "filename": "/tmp/loop.fc32"},
+    {"name": "net", "virtual": true, "host": "127.0.0.1", "port": 7777, "udp": false}
+  ],
+  "missions": [
+    {
+      "name": "Record both",
+      "sdr": "loop",
+      "rx": {"channels": [0, 1], "freq": 100e6, "rate": 2e6, "gain": 30, "file": "/tmp/fm.fc32", "max_size": 10e9},
+      "tx": {"channels": [0], "freq": 100e6, "rate": 1e6, "gain": 0, "source": "cw"}
+    }
+  ]
+}
+```
+
+- `virtual` has to be there and true, as real SDRs aren't supported yet
+- `type` is `virtual` (default) or `b200`. There is 1 channel in each direction unless `tx_channels` / `rx_channels` are set
+- `max_size` is in bytes, null for no limit
+- `source` is `cw`, or `file` along with `file` and optionally `repeat`
 
 ## Examples
 

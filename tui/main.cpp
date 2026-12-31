@@ -3,12 +3,12 @@
  * @brief mantis-tui: a terminal ui for finding devices, streaming from/to files, and editing the config file.
  *
  * Everything on screen belongs to the app class, which is only ever used from the ui thread. Work which may take a
- * while is done elsewhere: scanning by a std::async task, and streaming by the thread of tui::stream. The ui polls both
- * of them in app::update(). Other threads only ever touch message_log, which is thread safe.
+ * while is done elsewhere: scanning by a std::async task, and streaming by the threads of engine::stream. The ui polls
+ * both of them in app::update(). Other threads only ever touch message_log, which is thread safe.
  */
+#include "../engine/stream.h"
 #include "dpdk.h"
 #include "settings.h"
-#include "stream.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -31,6 +31,7 @@
 
 using namespace ftxui;
 using namespace std::chrono_literals;
+using namespace mantis::engine;
 using namespace mantis::tui;
 namespace fs = std::filesystem;
 using stream_state = stream_stats::state;
@@ -213,7 +214,7 @@ namespace {
         std::function<void()> quit;
         std::function<void(const std::string&)>
             run_in_terminal; // run a shell command instead of the ui, until it is done
-        mantis::tui::stream stream;
+        mantis::engine::stream stream;
 
         virtual_mode mode = virtual_mode::HARDWARE_ONLY;
         std::string config_path;
@@ -274,6 +275,10 @@ namespace {
         bool has_virtual_file() const { return this->is_virtual() && !this->get_device()->managed; }
         bool is_tx() const { return this->direction_index == 1; }
         bool is_active() const { return this->stream.get_stats().current != stream_state::IDLE; }
+        //! the direction which is, or was last, streamed. The ui only does one at a time
+        static part_stats get_part(const stream_stats& stats) {
+            return stats.tx ? *stats.tx : stats.rx.value_or(part_stats{});
+        }
 
         //! read the config file into the form. Throws if it is invalid
         void load_config() {
@@ -499,14 +504,23 @@ namespace {
                 return;
             }
 
-            stream_options options{.device = *device,
-                                   .direction = this->is_tx() ? direction::TX : direction::RX,
-                                   .filename = this->filename,
-                                   .freq = *parsed_freq,
-                                   .rate = *parsed_rate,
-                                   .gain = negative ? -*parsed_gain : *parsed_gain,
-                                   .channels = *parsed_channels,
-                                   .repeat = this->repeat};
+            stream_options options{.device = *device, .rx = {}, .tx = {}};
+            const double gain = negative ? -*parsed_gain : *parsed_gain;
+            if (this->is_tx()) {
+                options.tx = {.channels = *parsed_channels,
+                              .freq = *parsed_freq,
+                              .rate = *parsed_rate,
+                              .gain = gain,
+                              .filename = this->filename,
+                              .repeat = this->repeat};
+            } else {
+                options.rx = {.channels = *parsed_channels,
+                              .freq = *parsed_freq,
+                              .rate = *parsed_rate,
+                              .gain = gain,
+                              .filename = this->filename,
+                              .max_bytes = {}};
+            }
             if (this->has_virtual_file()) {
                 options.device.params.filename = this->virtual_filename;
             }
@@ -524,14 +538,15 @@ namespace {
             this->finish_dpdk_check();
             this->virtual_default = this->virtual_defaults.at(this->is_tx());
             const auto stats = this->stream.get_stats();
+            const auto part = get_part(stats);
             const bool active = stats.current != stream_state::IDLE;
 
             if (is_tick) {
                 this->frame++;
-                if (stats.samples != this->last_samples) {
-                    this->last_samples = stats.samples;
+                if (part.samples != this->last_samples) {
+                    this->last_samples = part.samples;
                     this->last_progress = std::chrono::steady_clock::now();
-                    this->levels.push_back(stats.level);
+                    this->levels.push_back(part.level);
                     if (this->levels.size() > METER_WIDTH) {
                         this->levels.pop_front();
                     }
@@ -799,15 +814,16 @@ namespace {
          */
         Element render_stream() const {
             const auto stats = this->stream.get_stats();
+            const auto part = get_part(stats);
             if (!stats.error.empty()) {
                 return paragraph("✗ " + stats.error) | color(Color::Red);
             }
             if (stats.current == stream_state::IDLE) {
-                if (stats.samples == 0) {
+                if (part.samples == 0) {
                     return text("");
                 }
-                return text("✓ Done, " + with_unit(static_cast<double>(stats.samples), "S") + ", " +
-                            with_unit(static_cast<double>(stats.bytes), "B")) |
+                return text("✓ Done, " + with_unit(static_cast<double>(part.samples), "S") + ", " +
+                            with_unit(static_cast<double>(part.bytes), "B")) |
                        color(Color::Green);
             }
 
@@ -853,13 +869,13 @@ namespace {
             Elements info = {
                 text(format("%02.0f:", static_cast<double>(seconds / 60)) +
                      format("%02.0f", static_cast<double>(seconds % 60))),
-                text("  " + with_unit(static_cast<double>(stats.samples), "S")),
-                text("  " + with_unit(static_cast<double>(stats.bytes), "B")),
-                text("  @ " + with_unit(stats.rate, "Sps")),
+                text("  " + with_unit(static_cast<double>(part.samples), "S")),
+                text("  " + with_unit(static_cast<double>(part.bytes), "B")),
+                text("  @ " + with_unit(part.rate, "Sps")),
             };
-            if (stats.problems > 0) {
+            if (part.problems > 0) {
                 info.push_back(
-                    text("  " + std::to_string(stats.problems) + (this->is_tx() ? " underflows" : " overflows")) |
+                    text("  " + std::to_string(part.problems) + (this->is_tx() ? " underflows" : " overflows")) |
                     color(Color::Red));
             }
 
@@ -870,8 +886,8 @@ namespace {
                 hbox(std::move(info)),
             };
             lines.push_back(render_ports(stats.ports, active_color));
-            if (stats.progress) {
-                lines.push_back(gauge(static_cast<float>(*stats.progress)) | color(active_color));
+            if (part.progress) {
+                lines.push_back(gauge(static_cast<float>(*part.progress)) | color(active_color));
             }
             return vbox(std::move(lines));
         }

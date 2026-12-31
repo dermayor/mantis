@@ -16,6 +16,19 @@ from two B210s.
 
 Until then several SDRs can be used at the same time, each using its own channels or pipe, but they aren't aligned.
 
+## Desktop app
+
+What was left out of the first version of `mantis-app`:
+
+- **Real SDRs**, until mantis itself was tested on radios. Then a process per SDR should be considered, so that a crash or
+  hang of UHD doesn't end all missions. All missions of an SDR have to stay in the same process, as they share it.
+- **macOS**. The owner wants full support there, and Qt 6.12 doesn't list macOS 27 yet. `engine/missions.*` works without Qt, so
+  the TUI could run the same missions there.
+- Missions that run a program of the user. It would open the SDR itself, so no other mission could share that SDR.
+- GPIO pins in missions, once the `gpio` branch is merged.
+- A separate file for rx and tx of a virtual SDR that has 1 channel of each. Now they share it: rx reads what tx wrote.
+- An AppImage, schedules, and plots.
+
 ## Mantis socket: one mantis per computer
 
 A single mantis instance per computer, which other programs connect to through a local socket. It would tell:

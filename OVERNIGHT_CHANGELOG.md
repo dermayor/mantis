@@ -15,6 +15,7 @@ Later work, each in a section of its own further down. All of it is local:
 | macOS: build fix and renamed error codes | 146caf9 | `git show 146caf9` |
 | DPDK, Docker and TUI | 67cabda | `git show 67cabda` |
 | Speed, Build time | branch `performance` | `git diff dpdk-support performance` |
+| Desktop app | branch `app` | `git diff performance` in its worktree |
 
 ## Read this first
 
@@ -306,3 +307,26 @@ modules allocate when they are loaded. GCC 13 also needs `-DMANTIS_WERROR=OFF` w
 
 Tried, but left out for now: caching inside of `docker build`, which needs BuildKit. It took 6 s instead of 26 after changing
 one file.
+
+## Desktop app
+
+On branch `app`, on top of `performance` (2026-12-31), in the worktree `.worktrees/app`.
+
+- **What**: `mantis-app` (`-DMANTIS_APP=ON`, Qt 6.4) saves missions in `missions.json` and runs several at once. Linux only, and
+  virtual SDRs only until mantis was tested on radios. See the README.
+- **`tui/stream.*` moved to `engine/`**, namespace `mantis::engine`, so that the app and the TUI use the same code. The TUI does
+  the same as before. Its tests were only changed to the new names of the options.
+- **Streams can do more**: rx and tx at once in a single pipe (a thread for each), a CW, and a size limit when receiving.
+- **Streams of the same SDR share it**. Before, every stream opened and closed the whole SDR, so a second one failed. The first
+  user opens it and the last one closes it (`open_sdr` in `engine/stream.cpp`).
+- **Behavior change**, also in the TUI: a file to transmit which can't be opened is noticed before the SDR is opened, so a
+  mission with a missing file doesn't overwrite the one it receives to.
+- **Missions** (`engine/missions.*`) don't depend on Qt, so that the TUI could use them on a Mac.
+- **Dark mode**: a button, remembered between starts. `app/theme.*` has all of the colors.
+- **All missions are in one process**. A process per SDR would protect them from a crash of UHD, which virtual SDRs don't use.
+- **Catch**: a virtual SDR with 1 channel in each direction uses one file for both, so tx overwrites what rx reads. The app
+  asks before it overwrites a file that it didn't write itself.
+- **Tested**: all tests pass on Linux, in Ubuntu 24.04 with Qt 6.4: 130 with UHD 4.6 (fake USRP) and python, 103 with ASan/UBSan
+  and with TSan, and 99 with clang. `engine/` compiles with libc++. New ones are in `test_engine.cpp`, `test_missions.cpp` and
+  `test_app.cpp`. The app was also clicked through on a virtual screen. **Not tried**: a radio (the app can't use one), a real
+  desktop, a Mac, and CI on GitHub.

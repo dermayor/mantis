@@ -181,7 +181,7 @@ stateDiagram-v2
 
 ## Terminal UI
 
-`mantis-tui` only uses the public API, `config_io.h` and `prints.h`. The UI thread never waits for a device.
+`mantis-tui` uses `engine/` (streaming, also used by the desktop app), the public API, `config_io.h` and `prints.h`. The UI thread never waits for a device.
 
 ```mermaid
 flowchart LR
@@ -206,15 +206,55 @@ flowchart LR
     api -- set_print_handler --> log
 ```
 
-States of a `stream`. A failure at any point leads to `IDLE`, with the reason in `stream_stats::error`.
+States of an `engine::stream`. A failure at any point leads to `IDLE`, with the reason in `stream_stats::error`.
 
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
     IDLE --> STARTING: start()
     STARTING --> RUNNING: device opened and configured
-    RUNNING --> IDLE: end of file (tx, no repeat)
+    RUNNING --> IDLE: all directions done (end of file, size limit)
     STARTING --> STOPPING: request_stop()
     RUNNING --> STOPPING: request_stop()
     STOPPING --> IDLE: device closed
 ```
+
+## Desktop app
+
+A mission is a saved `stream_options`: an SDR, and what to receive and/or transmit as a single pipe. `engine/missions.*` has no
+Qt in it. `mantis-app` only draws what the `mission_manager` tells it.
+
+```mermaid
+flowchart LR
+    subgraph qt [UI thread, app/]
+        window[main_window] --> dialogs[mission_dialog<br/>sdr_dialog]
+        timer["timer, every 100 ms"] --> window
+    end
+    subgraph engine [engine/, without Qt]
+        manager[mission_manager] --> s1[stream] & s2[stream]
+        s1 & s2 --> sdr["open_sdr<br/>counts its users"]
+    end
+    dialogs -- "set_mission / set_sdr" --> manager
+    window -- "start / stop / get_stats" --> manager
+    manager --> json[("missions.json")]
+    sdr -- "first user: init<br/>last user: release" --> api[mantis API]
+    s1 & s2 -- "a pipe each" --> api
+```
+
+What happens when a mission is started:
+
+```mermaid
+flowchart TD
+    go([start]) --> own{uses a channel or file<br/>of a running mission?}
+    own -- yes --> refuse[not started, says which one]
+    own -- no --> thread[thread of the stream]
+    thread --> open{SDR already open?}
+    open -- no --> init["mantis::init"] --> pipe
+    open -- yes --> pipe["open_pipe<br/>channel_allocator has the final say, i.e. shared LO"]
+    pipe -- error --> failed[failed, others keep running]
+    pipe --> both["rx on this thread, tx on another"]
+    both -- "both done, stopped, or either failed" --> close["close the pipe, then the SDR if no one else uses it"]
+```
+
+All missions are in one process, which is enough for virtual SDRs. With real ones a crash of a driver would end all of them, so
+a process per SDR was suggested for then. The interface of `mission_manager` doesn't have to change for it.
