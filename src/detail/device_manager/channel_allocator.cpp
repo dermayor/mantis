@@ -12,7 +12,8 @@ namespace {
     constexpr double SAFE_RATE = 1e6; // supported by everything, and divides most rates
 
     /**
-     * @brief owns the streams of channels which were taken together. The channels are free once it is destroyed
+     * @brief owns the streams and the control of channels which were taken together. The channels are free once it is
+     * destroyed
      */
     struct channel_lease {
         std::shared_ptr<std::mutex> lock; // shared with the msdr, which may be gone before we are
@@ -20,6 +21,7 @@ namespace {
         std::vector<go::mrx_channel::sptr> rx, dead_rx;
         interfaces::i_tx_stream::sptr tx_stream;
         interfaces::i_rx_stream::sptr rx_stream;
+        go::msdr_control::sptr control; // of all channels, except for dead ones
 
         channel_lease() = default;
         channel_lease(const channel_lease&) = delete;
@@ -40,12 +42,25 @@ namespace {
             detach(this->rx);
             this->tx_stream.reset();
             this->rx_stream.reset();
+            // GPIO pins go last, as they may control something that the streams need, i.e. an antenna switch
+            this->control->close();
+            this->set_control(nullptr);
             this->set_usage(channel_usage::FREE, channel_usage::FREE);
         }
 
         //! whether there is a direction with more than 1 channel
         [[nodiscard]] bool is_dual() const {
             return this->tx.size() + this->dead_tx.size() > 1 || this->rx.size() + this->dead_rx.size() > 1;
+        }
+
+        //! give all channels that can be used the same control
+        void set_control(const go::msdr_control::sptr& new_control) {
+            for (auto& channel : this->tx) {
+                channel->set_control(new_control);
+            }
+            for (auto& channel : this->rx) {
+                channel->set_control(new_control);
+            }
         }
 
         void set_usage(channel_usage used, channel_usage dead) {
@@ -213,6 +228,8 @@ namespace {
                 channel->attach_stream(lease->rx_stream);
             }
         }
+        lease->control = std::make_shared<go::msdr_control>(msdr.get_gpio_bank());
+        lease->set_control(lease->control);
         lease->set_usage(usage, channel_usage::DEAD);
         lease->lock = lock; // from now on the lease has to be returned
         return {ec::SUCCESS, lease};

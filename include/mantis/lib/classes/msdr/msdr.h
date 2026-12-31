@@ -13,10 +13,14 @@
 #include <mantis/config.h>
 #include <mantis/lib/classes/mchannel/mrx_channel.h>
 #include <mantis/lib/classes/mchannel/mtx_channel.h>
-#include <mantis/lib/classes/msdr/msdr_control.h>
+#include <mantis/lib/driver_specific/interfaces/i_gpio.h>
 #include <mantis/lib/driver_specific/interfaces/i_stream_factory.h>
 
 #include <nlohmann/json.hpp>
+
+namespace mantis::gpio {
+    class gpio_bank;
+}
 
 namespace mantis::go {
     /**
@@ -43,7 +47,17 @@ namespace mantis::go {
          */
         msdr(params::msdr_params _params, size_t _tx_channel_count, size_t _rx_channel_count);
 
-        msdr() = default;
+        /**
+         * constructs custom msdr with GPIO (used for virtual msdrs)
+         * @param _gpio_pin_num number of virtual GPIO pins, up to 32. Sets the param with the same name
+         * @throw mantis::runtime_error if there are too many
+         */
+        msdr(params::msdr_params _params, size_t _tx_channel_count, size_t _rx_channel_count, size_t _gpio_pin_num);
+
+        msdr();
+
+        //! GPIO pins that are still in use become inputs
+        ~msdr();
 
         /**
          * @brief Performs a health check on the sdr. Checks all tx and rx channels.
@@ -51,13 +65,23 @@ namespace mantis::go {
          */
         [[nodiscard]] bool health_check();
 
-        //! usage of all channels
+        //! usage of all channels and GPIO pins
         [[nodiscard]] sdr_usage get_usage() const;
 
         //! must be set by the driver before channels can be taken. See allocator::take_tx_channel
         void set_stream_factory(std::shared_ptr<interfaces::i_stream_factory> factory);
 
         [[nodiscard]] const std::shared_ptr<interfaces::i_stream_factory>& get_stream_factory() const;
+
+        /**
+         * @brief set the GPIO pins of the SDR, updating is_gpio_capable and gpio_pin_num in the params. Must be called
+         * by the driver before channels can be taken. Without it the SDR has no GPIO
+         * @param driver may be a nullptr
+         */
+        void set_gpio(interfaces::i_gpio::uptr driver);
+
+        //! tracks the GPIO pins. Never a nullptr, even if there are none
+        [[nodiscard]] const std::shared_ptr<gpio::gpio_bank>& get_gpio_bank() const;
 
         //! held while channels are taken and released
         [[nodiscard]] std::shared_ptr<std::mutex> get_stream_lock() const;
@@ -94,13 +118,11 @@ namespace mantis::go {
          */
         [[nodiscard]] std::vector<mrx_channel::sptr>& get_rx_channels();
 
-        // TODO store control here or in mchannel? how will diff channels communicate? increased communication across
-        // each pipe?
       private:
         params::msdr_params sdr_params;
         std::vector<mtx_channel::sptr> tx_channels;
         std::vector<mrx_channel::sptr> rx_channels;
-        std::shared_ptr<msdr_control> control;
+        std::shared_ptr<gpio::gpio_bank> gpio_bank;
         std::shared_ptr<interfaces::i_stream_factory> stream_factory;
         std::shared_ptr<std::mutex> stream_lock = std::make_shared<std::mutex>();
         std::atomic<bool> valid{true};

@@ -3,7 +3,7 @@ import collections.abc
 import typing
 from . import metadata_errors
 from . import detail
-__all__: list[str] = ['async_mtx_metadata', 'channel_usage', 'detail', 'dpdk_status', 'errors', 'find', 'get_channel_usage', 'get_connected', 'get_dpdk_status', 'get_rx_channel', 'get_tx_channel', 'init', 'init_all', 'metadata_errors', 'mpipe', 'mrx_channel', 'mrx_metadata', 'msdr_params', 'msocket_params', 'mtx_channel', 'mtx_metadata', 'open_pipe', 'pipe_init_params', 'release', 'sdr_usage', 'time_tag']
+__all__: list[str] = ['async_mtx_metadata', 'channel_usage', 'detail', 'dpdk_status', 'errors', 'find', 'get_channel_usage', 'get_connected', 'get_dpdk_status', 'get_rx_channel', 'get_tx_channel', 'gpio_group', 'gpio_pin', 'init', 'init_all', 'metadata_errors', 'mpipe', 'mrx_channel', 'mrx_metadata', 'msdr_control', 'msdr_params', 'msocket_params', 'mtx_channel', 'mtx_metadata', 'open_pipe', 'pipe_init_params', 'release', 'sdr_usage', 'time_tag']
 class time_tag:
     """
     Mantis time_tag class. class is split into full seconds and fractional for increased accuracy
@@ -121,19 +121,37 @@ class errors:
           ALREADY_STREAMING
         
           DPDK_UNAVAILABLE
+        
+          GPIO_UNAVAILABLE
+        
+          INVALID_GPIO
+        
+          GPIO_IN_USE
+        
+          GPIO_NOT_OUTPUT
+        
+          GPIO_FAILURE
+        
+          CHANNEL_CLOSED
         """
         ALREADY_STREAMING: typing.ClassVar[errors.error_code]
+        CHANNEL_CLOSED: typing.ClassVar[errors.error_code]
         CHANNEL_IN_USE: typing.ClassVar[errors.error_code]
         DPDK_UNAVAILABLE: typing.ClassVar[errors.error_code]
         FAILED_TO_ACCEPT_CLIENT: typing.ClassVar[errors.error_code]
         FAILED_TO_BIND: typing.ClassVar[errors.error_code]
         FAILED_TO_GET_SOCKET_FD: typing.ClassVar[errors.error_code]
         FAILED_TO_LISTEN: typing.ClassVar[errors.error_code]
+        GPIO_FAILURE: typing.ClassVar[errors.error_code]
+        GPIO_IN_USE: typing.ClassVar[errors.error_code]
+        GPIO_NOT_OUTPUT: typing.ClassVar[errors.error_code]
+        GPIO_UNAVAILABLE: typing.ClassVar[errors.error_code]
         INSUFFICIENT_FREE_CHANNELS: typing.ClassVar[errors.error_code]
         INSUFFICIENT_RX_CHANNELS: typing.ClassVar[errors.error_code]
         INSUFFICIENT_SDRS_FOUND: typing.ClassVar[errors.error_code]
         INSUFFICIENT_TX_CHANNELS: typing.ClassVar[errors.error_code]
         INVALID_ARGUMENT: typing.ClassVar[errors.error_code]
+        INVALID_GPIO: typing.ClassVar[errors.error_code]
         INVALID_MCR: typing.ClassVar[errors.error_code]
         INVALID_SDR: typing.ClassVar[errors.error_code]
         INVALID_TIME_SOURCE: typing.ClassVar[errors.error_code]
@@ -448,19 +466,108 @@ class channel_usage:
         ...
 class sdr_usage:
     """
-    usage of all channels of an SDR, by channel number
+    usage of all channels of an SDR, by channel number, and of its GPIO pins
     """
+    @property
+    def gpio(self) -> list[int]:
+        """
+        numbers of the GPIO pins that are in use
+        """
     @property
     def rx(self) -> list[channel_usage]:
         ...
     @property
     def tx(self) -> list[channel_usage]:
         ...
+class gpio_pin:
+    """
+    a GPIO pin which is in use for as long as something refers to it. It turns back into an input once nothing does, or once the channel it was taken through is closed
+    """
+    def get_number(self) -> int:
+        ...
+    def is_valid(self) -> bool:
+        ...
+    def read(self) -> tuple[errors.error_code, bool]:
+        """
+        Returns (error_code, level).
+        """
+    def set_input(self) -> errors.error_code:
+        ...
+    def set_output(self, level: bool) -> errors.error_code:
+        """
+        Turn the pin into an output which starts at this level.
+        """
+    def write(self, level: bool) -> errors.error_code:
+        """
+        Change the level of an output. GPIO_NOT_OUTPUT if it is an input.
+        """
+class gpio_group:
+    """
+    several GPIO pins which belong together, see gpio_pin
+    """
+    def get_pins(self) -> list[int]:
+        """
+        Pin numbers, in the order they were asked for.
+        """
+    def is_valid(self) -> bool:
+        ...
+    def read(self, num: typing.SupportsInt | typing.SupportsIndex) -> tuple[errors.error_code, bool]:
+        """
+        Returns (error_code, level).
+        """
+    def read_all(self) -> tuple[errors.error_code, list[bool]]:
+        """
+        Returns (error_code, list of levels).
+        """
+    def set_input(self, num: typing.SupportsInt | typing.SupportsIndex) -> errors.error_code:
+        ...
+    def set_input_all(self) -> errors.error_code:
+        ...
+    def set_output(self, num: typing.SupportsInt | typing.SupportsIndex, level: bool) -> errors.error_code:
+        ...
+    def set_output_all(self, level: bool) -> errors.error_code:
+        """
+        Turn all pins into outputs which start at this level.
+        """
+    def write(self, num: typing.SupportsInt | typing.SupportsIndex, level: bool) -> errors.error_code:
+        ...
+    def write_all(self, level: bool) -> errors.error_code:
+        """
+        Give all pins the same level, at once.
+        """
+    def write_levels(self, levels: collections.abc.Sequence[bool]) -> errors.error_code:
+        """
+        Give every pin a level of its own, at once. In the order of get_pins.
+        """
+class msdr_control:
+    """
+    controls what belongs to a whole SDR and not to one of its channels, i.e. GPIO
+    """
+    def get_gpio(self, num: typing.SupportsInt | typing.SupportsIndex) -> tuple[errors.error_code, gpio_pin]:
+        """
+        Returns (error_code, gpio_pin).
+        """
+    def get_gpio_group(self, nums: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> tuple[errors.error_code, gpio_group]:
+        """
+        Take several pins, or none if one of them can't be. Returns (error_code, gpio_group).
+        """
+    def get_gpio_pins(self) -> list[int]:
+        """
+        Numbers of all pins, which don't always start at 0.
+        """
+    def has_gpio(self) -> bool:
+        """
+        Whether the SDR has GPIO pins.
+        """
 class mtx_channel:
     def can_set_power_ref(self) -> bool:
         ...
     def get_channel_num(self) -> int:
         ...
+    def get_control(self) -> msdr_control:
+        """
+        Controls what belongs to the whole SDR, i.e. GPIO. Stops working once the channel is closed.
+        """
     def get_freq(self) -> float:
         ...
     def get_gain(self) -> float:
@@ -479,6 +586,10 @@ class mtx_channel:
         """
     def get_valid_sample_rates(self) -> list[float]:
         ...
+    def has_gpio(self) -> bool:
+        """
+        Whether the SDR has GPIO pins.
+        """
     def healthcheck(self) -> bool:
         ...
     def invalidate(self) -> None:
@@ -516,6 +627,10 @@ class mrx_channel:
         ...
     def get_channel_num(self) -> int:
         ...
+    def get_control(self) -> msdr_control:
+        """
+        Controls what belongs to the whole SDR, i.e. GPIO. Stops working once the channel is closed.
+        """
     def get_freq(self) -> float:
         ...
     def get_gain(self) -> float:
@@ -534,6 +649,10 @@ class mrx_channel:
         """
     def get_valid_sample_rates(self) -> list[float]:
         ...
+    def has_gpio(self) -> bool:
+        """
+        Whether the SDR has GPIO pins.
+        """
     def healthcheck(self) -> bool:
         ...
     def invalidate(self) -> None:
@@ -607,6 +726,10 @@ class mpipe:
     """
     a group of tx and rx channels of the same SDR, which are streamed together and stay aligned
     """
+    def get_control(self) -> msdr_control:
+        """
+        Controls what belongs to the whole SDR, i.e. GPIO. Stops working once the pipe is closed.
+        """
     def get_dead_rx_channels(self) -> list[int]:
         """
         Numbers of rx channels which are only on because the SDR can't work without them.
@@ -619,6 +742,10 @@ class mpipe:
         ...
     def get_tx_channels(self) -> list[mtx_channel]:
         ...
+    def has_gpio(self) -> bool:
+        """
+        Whether the SDR has GPIO pins.
+        """
     def is_valid(self) -> bool:
         ...
     def receive(self, buffer: collections.abc.Buffer, metadata: mrx_metadata) -> int:

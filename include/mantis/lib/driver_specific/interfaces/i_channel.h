@@ -4,6 +4,7 @@
 #include <mantis/config.h>
 #include <mantis/lib/classes/mchannel/channel_usage.h>
 #include <mantis/lib/classes/mchannel/mchannel_params.h>
+#include <mantis/lib/classes/msdr/msdr_control.h>
 #include <mantis/lib/classes/msdr/msdr_params.h>
 #include <mantis/lib/classes/time_tag.h>
 #include <mantis/lib/errors/error_codes.h>
@@ -60,6 +61,18 @@ namespace mantis::interfaces {
 
         //! intended for internal use, only updated when channels are taken and released
         void set_usage(channel_usage new_usage) { this->usage.store(new_usage); }
+
+        /**
+         * @brief controls what belongs to the whole SDR and not to this channel, i.e. GPIO. What is taken through it
+         * stops working once the channel is closed
+         */
+        [[nodiscard]] const go::msdr_control::sptr& get_control() const { return this->control; }
+
+        //! whether the SDR has GPIO pins, see get_control
+        [[nodiscard]] bool has_gpio() const { return this->control != nullptr && this->control->has_gpio(); }
+
+        //! intended for internal use. Every time the channel is taken it's given a new one, and a nullptr when released
+        void set_control(go::msdr_control::sptr new_control) { this->control = std::move(new_control); }
 
         /**
          * @return msdr_params belonging to the channel's source
@@ -155,5 +168,6 @@ namespace mantis::interfaces {
         //! written by the device_manager monitoring thread and read by users, so must be atomic
         std::atomic<bool> valid;
         std::atomic<channel_usage> usage{channel_usage::FREE};
+        go::msdr_control::sptr control;
     };
 } // namespace mantis::interfaces

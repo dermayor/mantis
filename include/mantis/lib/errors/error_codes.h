@@ -83,6 +83,18 @@ namespace mantis {
             ALREADY_STREAMING,
             //! DPDK was requested but can't be used, see get_dpdk_status()
             DPDK_UNAVAILABLE,
+            //! the SDR has no GPIO pins
+            GPIO_UNAVAILABLE,
+            //! the SDR (or the group) has no GPIO pin with this number
+            INVALID_GPIO,
+            //! someone else has the GPIO pin
+            GPIO_IN_USE,
+            //! the GPIO pin is an input, so its level can't be changed
+            GPIO_NOT_OUTPUT,
+            //! the driver failed to use a GPIO pin
+            GPIO_FAILURE,
+            //! the channel or pipe that this belongs to was closed
+            CHANNEL_CLOSED,
         };
 
         //! get detailed error string for mantis error code

@@ -1,6 +1,8 @@
 #include "mantis/lib/classes/msdr/msdr.h"
+#include "mantis/detail/driver_impl/virtual/interface_impl/virtual_gpio.h"
 #include "mantis/detail/driver_impl/virtual/interface_impl/virtual_streams.h"
 #include "mantis/detail/driver_impl/virtual/utilities/virtual_utils.h"
+#include "mantis/detail/gpio/gpio_bank.h"
 #include "mantis/detail/utilities/exceptions.h"
 #include <algorithm>
 #include <cctype>
@@ -26,7 +28,24 @@ static std::string get_field(const nlohmann::json& msdr_json, std::string field,
     throw mantis::runtime_error("Invalid value for msdr field " + field + ": " + it->dump());
 }
 
-mantis::go::msdr::msdr(params::msdr_params _params) : sdr_params(std::move(_params)) { sdr_init_num++; }
+//! nullptr if there are no pins
+static mantis::interfaces::i_gpio::uptr make_virtual_gpio(size_t pin_num) {
+    if (pin_num > mantis::interfaces::i_gpio::MAX_PINS) {
+        throw mantis::runtime_error("A virtual SDR can have up to " +
+                                    std::to_string(mantis::interfaces::i_gpio::MAX_PINS) + " GPIO pins, not " +
+                                    std::to_string(pin_num));
+    }
+    return pin_num == 0 ? nullptr : std::make_unique<mantis::driver_impl::virtual_i::virtual_gpio>(pin_num);
+}
+
+mantis::go::msdr::msdr() { this->set_gpio(nullptr); }
+
+mantis::go::msdr::~msdr() { this->gpio_bank->close(); }
+
+mantis::go::msdr::msdr(params::msdr_params _params) : sdr_params(std::move(_params)) {
+    sdr_init_num++;
+    this->set_gpio(nullptr);
+}
 
 mantis::go::msdr::msdr(const nlohmann::json& msdr_json) {
     const size_t curr_init = sdr_init_num++;
@@ -41,6 +60,15 @@ mantis::go::msdr::msdr(const nlohmann::json& msdr_json) {
     if (this->sdr_params.type.empty()) {
         this->sdr_params.type = "virtual";
     }
+
+    size_t gpio_pin_num = 0;
+    if (const auto it = msdr_json.find("GPIO_PIN_NUM"); it != msdr_json.end() && !it->is_null()) {
+        if (!it->is_number_unsigned()) {
+            throw mantis::runtime_error("Invalid value for msdr field GPIO_PIN_NUM: " + it->dump());
+        }
+        gpio_pin_num = it->get<size_t>();
+    }
+    this->set_gpio(make_virtual_gpio(gpio_pin_num));
 
     static const nlohmann::json no_channels = nlohmann::json::array();
     const auto get_channels = [&](const char* name) -> const nlohmann::json& {
@@ -61,10 +89,16 @@ mantis::go::msdr::msdr(const nlohmann::json& msdr_json) {
 }
 
 mantis::go::msdr::msdr(params::msdr_params _params, size_t _tx_channel_count, size_t _rx_channel_count)
+    : msdr(std::move(_params), _tx_channel_count, _rx_channel_count, 0) {}
+
+mantis::go::msdr::msdr(params::msdr_params _params, size_t _tx_channel_count, size_t _rx_channel_count,
+                       size_t _gpio_pin_num)
     : sdr_params(std::move(_params)) {
     const size_t curr_init = sdr_init_num++;
     this->sdr_params.is_virtual = true;
     this->stream_factory = std::make_shared<driver_impl::virtual_i::virtual_stream_factory>();
+
+    this->set_gpio(make_virtual_gpio(_gpio_pin_num));
 
     // channel creation depends on the total amount of channels
     this->sdr_params.tx_channel_count = static_cast<int>(_tx_channel_count);
@@ -91,6 +125,7 @@ bool mantis::go::msdr::health_check() {
 
 void mantis::go::msdr::invalidate() {
     this->valid = false;
+    this->gpio_bank->invalidate();
     for (auto& tx_channel : this->tx_channels) {
         tx_channel->invalidate();
     }
@@ -122,8 +157,17 @@ mantis::sdr_usage mantis::go::msdr::get_usage() const {
     for (const auto& channel : this->rx_channels) {
         usage.rx.emplace_back(channel->get_usage());
     }
+    usage.gpio = this->gpio_bank->get_taken();
     return usage;
 }
+
+void mantis::go::msdr::set_gpio(interfaces::i_gpio::uptr driver) {
+    this->gpio_bank = std::make_shared<gpio::gpio_bank>(std::move(driver));
+    this->sdr_params.gpio_pin_num = this->gpio_bank->get_pins().size();
+    this->sdr_params.is_gpio_capable = this->sdr_params.gpio_pin_num > 0;
+}
+
+const std::shared_ptr<mantis::gpio::gpio_bank>& mantis::go::msdr::get_gpio_bank() const { return this->gpio_bank; }
 
 void mantis::go::msdr::set_stream_factory(std::shared_ptr<interfaces::i_stream_factory> factory) {
     this->stream_factory = std::move(factory);

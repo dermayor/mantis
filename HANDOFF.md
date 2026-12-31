@@ -14,13 +14,16 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 - DPDK support is on the local branch `dpdk-support`, on top of `overnight-review`. See the end of
   `OVERNIGHT_CHANGELOG.md`.
 - Speed and build time fixes are on the local branch `performance`, on top of `dpdk-support`. Same place in the changelog.
+- GPIO is on the local branch `gpio`, on top of `performance`, in the worktree `.worktrees/gpio`. Same place in the changelog.
+  Its first try on a radio: open a channel, take a pin, and measure it. Check that it's an input again after closing.
 - `mantis-app` is on the local branch `app`, on top of `performance`, in the worktree `.worktrees/app`. The branch `gpio` is
-  to be merged into it.
+  merged into it, so it has everything.
 
 ## What was and wasn't tested
 
 - Passing on Linux: 82 tests without UHD, 108 with UHD 4.6, 110 with DPDK as well. Also clang, ASan/UBSan and TSan. ASan needs
   `ASAN_OPTIONS=verify_asan_link_order=0` for `uhd_binaries`, as the test preloads the fake USRP.
+- The branch `app`, with `gpio` merged in: 114 without UHD, 144 with UHD 4.6. Also clang, ASan/UBSan and TSan.
 - DPDK was run in a virtual machine up to where a radio would have to answer.
 - Passing on an M1 Mac (macOS 27.2) without UHD: all 76 tests of `overnight-review`. UHD, `scripts/install_local.sh` and the
   `dpdk-support` branch weren't tried on it.

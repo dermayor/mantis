@@ -22,7 +22,8 @@ mantis::driver_impl::virtual_i::virtual_device_finder::init(unsigned int require
     try {
         for (unsigned int i = 0; i < required_num; ++i) {
             new_sdrs.emplace_back(std::make_shared<go::msdr>(virtual_params, virtual_params.tx_channel_count,
-                                                             virtual_params.rx_channel_count));
+                                                             virtual_params.rx_channel_count,
+                                                             virtual_params.gpio_pin_num));
         }
     } catch (const std::exception& e) { // bad host, port already in use, etc...
         utils::perror(std::string("Failed to create virtual SDR: ") + e.what());

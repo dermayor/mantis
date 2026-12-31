@@ -61,6 +61,8 @@ ctest --test-dir build -R "time_tag"        # by test name
   that keeps a `channel_lease` alive; once it's gone the streams are closed and the channels are `FREE`. Use
   `channel_usage`, not `use_count`, to tell whether a channel is in use.
 - Opening a pipe or channel must never affect others that are in use, so never re-initialize an SDR to change its layout.
+- GPIO pins are tracked by `gpio_bank`, one per SDR, and stop when the channel or pipe they were taken through is closed.
+  Drivers only implement `i_gpio`, always called with the lock of the bank held.
 - What an SDR can't do (shared LO, no 3 channels) belongs in `allocator::get_rules`. By `type`, so also for virtual SDRs.
 - DPDK is only used by UHD. Never pass it `use_dpdk` unless it should be on, `use_dpdk=0` enables it too. `dpdk_utils.h` has
   the decisions, `uses_dpdk` the result. Starting DPDK without free hugepages may never return.

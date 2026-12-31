@@ -25,7 +25,7 @@ What was left out of the first version of `mantis-app`:
 - **macOS**. The owner wants full support there, and Qt 6.12 doesn't list macOS 27 yet. `engine/missions.*` works without Qt, so
   the TUI could run the same missions there.
 - Missions that run a program of the user. It would open the SDR itself, so no other mission could share that SDR.
-- GPIO pins in missions, once the `gpio` branch is merged.
+- GPIO pins in missions.
 - A separate file for rx and tx of a virtual SDR that has 1 channel of each. Now they share it: rx reads what tx wrote.
 - An AppImage, schedules, and plots.
 

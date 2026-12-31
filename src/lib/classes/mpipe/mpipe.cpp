@@ -37,6 +37,11 @@ mantis::go::mpipe::mpipe(std::vector<mtx_channel::sptr> _tx_channels, std::vecto
       rx_stream(std::move(_rx_stream)), dead_tx_channels(std::move(_dead_tx_channels)),
       dead_rx_channels(std::move(_dead_rx_channels)) {}
 
+const mantis::go::msdr_control::sptr& mantis::go::mpipe::get_control() const {
+    return this->tx_channels.empty() ? this->rx_channels.front()->get_control()
+                                     : this->tx_channels.front()->get_control();
+}
+
 bool mantis::go::mpipe::is_valid() const {
     const auto valid = [](const auto& channel) { return channel->is_valid(); };
     return std::all_of(this->tx_channels.begin(), this->tx_channels.end(), valid) &&

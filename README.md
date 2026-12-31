@@ -136,6 +136,8 @@ Without `--name` it is called `mantis:base`, `mantis:tui`, `mantis:uhd` or `mant
    creates streams once channels are taken) and metadata conversion functions for your
    new driver. This can be done however you like, but it is recommended you use the uhd implementation as a reference
 
+   For GPIO implement i_gpio and give it to the msdr using set_gpio. Without it the SDR simply has none
+
 4. Add your <new_driver>_device_finder to the device_managers init_internal and find functions. Use the uhd version as
    an example.
 
@@ -166,6 +168,56 @@ pipe->stop();
 
 In python `pipe.receive(buffer, metadata)` and `pipe.send(buffer, metadata)` take an array of shape (channels, samples).
 
+### GPIO
+
+Every channel and pipe has a control, for what belongs to the whole SDR and not to a channel. Pins are taken from it:
+
+```cpp
+auto [err, channel] = mantis::get_tx_channel(params, 0);
+if (!mantis::errors::succeeded(err)) {
+    return err;
+}
+auto [pin_err, pin] = channel->get_control()->get_gpio(8);
+if (!mantis::errors::succeeded(pin_err)) { // GPIO_UNAVAILABLE, INVALID_GPIO, GPIO_IN_USE...
+    return pin_err;
+}
+pin->set_output(false); // an output, starting low
+pin->write(true);       // from now on, only change the level
+```
+
+- `has_gpio()` of a channel, pipe or control tells whether the SDR has any, and `get_gpio_pins()` of the control their numbers
+- **A pin has one owner**, whichever channel it was taken through. Others get `GPIO_IN_USE` until it's gone.
+  `get_channel_usage(params)` tells which pins are in use
+- **It stops once its channel or pipe is closed, or once no one holds it**: it goes back to being an input, and is free
+  again. Using it after its channel was closed returns `CHANNEL_CLOSED`. So keep both for as long as the pin is needed. If it
+  switches something while transmitting, wait for the end of the burst (`recv_async_message`) before closing
+- An input isn't the same as low. Some of the pins have a pull-up, i.e. all those of the B200mini, so what is connected may
+  see it as high
+- Pins never follow the radio on their own, only what is written to them. A program that is killed leaves them as they are,
+  until the SDR is opened again
+
+`get_gpio_group({0, 1, 2})` takes several pins, or none of them if one is in use. `set_output_all`, `write_all` and
+`write_levels` change all of them at once, and `write(1, true)` a single one:
+
+```cpp
+auto [err, group] = channel->get_control()->get_gpio_group({0, 1, 2});
+group->set_output_all(false);
+group->write_levels({true, false, true}); // in the order of get_pins()
+```
+
+| SDR                | Pins    | Connector                       |
+|--------------------|---------|---------------------------------|
+| B210               | 0 to 7  | J504, 3.3 V                     |
+| B200, B210         | 8 and 9 | J400, **1.8 V**                 |
+| B200mini, B205mini | 0 to 7  | J6, 3.3 V                       |
+| X300, X310         | 0 to 11 | front panel, up to 5 mA per pin |
+| Virtual            | from 0  | `gpio_pin_num` in the params    |
+
+These are GPIO numbers, not positions on the connector. For those see the UHD manual of the device. B200 and B210 boards
+before revision 6 don't have the connectors, but mantis can't tell. Other SDRs (i.e. X410) have no GPIO support yet.
+
+> Not tested with an actual radio yet, only on a fake one.
+
 ### Continuous receive
 
 Without `start()` every `receive` asks the SDR for a separate block, and whatever arrives between two calls is lost. After
@@ -187,7 +239,7 @@ Without `start()` every `receive` asks the SDR for a separate block, and whateve
   `UNSUPPORTED_CHANNEL_LAYOUT`.
 
 `pipe->get_dead_tx_channels()` / `get_dead_rx_channels()` tell which channels are dead, and `get_channel_usage(params)` what
-every channel of an SDR is used for: `FREE`, `SINGLE`, `PIPE` or `DEAD`.
+every channel of an SDR is used for: `FREE`, `SINGLE`, `PIPE` or `DEAD`. It also has the GPIO pins that are in use.
 
 A virtual SDR with `type=b200` has the same rules, which is useful for testing without one.
 
@@ -201,6 +253,8 @@ receives unless `--tx` is passed.
 - Virtual sdrs operate in 2 modes: file and socket. It is important to note that file always overrides, so if you input
   both a file path and a network host the channel will default to file mode
 - Virtual sdrs have 1 tx and 1 rx channel, unless tx_channel_count/rx_channel_count are set in the params
+- They have no GPIO pins, unless gpio_pin_num (up to 32) is set in the params. Pins are kept in memory: outputs read back
+  what was written, and inputs are always low
 - Socket/file can be chosen per sdr using the params filename, host, port and socket_type, which can also be given in an
   args string, i.e. "filename=/tmp/a.32fc" or "host=127.0.0.1;port=1234"
 - File Behavior:
@@ -405,6 +459,7 @@ each sdr json may contain:
 - FPGA
 - MGMT_ADDR
 - SECOND_ADDR
+- GPIO_PIN_NUM (int): number of GPIO pins, 0 by default
 
 - 2 arrays of channels
   - TX_CHANNELS
