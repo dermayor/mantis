@@ -376,8 +376,8 @@ cmake --build build -j
 - Starting asks before it overwrites any file, also one that the mission wrote itself. If you say no, nothing starts
 - Quitting stops all missions. They are saved, and all idle when the app is opened again. Nothing starts by itself
 - Dark mode follows the desktop until you press its button. The choice is kept in `~/.config/mantis/mantis-app.conf`
-- Each row has buttons to start and stop it, **Start all** and **Stop all** are on top. Starting a mission that already runs
-  only says so, it's never restarted
+- The button in each row starts the mission (triangle), or stops it while it runs (square). There is no pause.
+  **Start all** and **Stop all** are on top. Starting a mission that already runs only says so, it's never restarted
 - F5 starts and F6 stops the selected missions, a double click edits
 
 ### Missions file

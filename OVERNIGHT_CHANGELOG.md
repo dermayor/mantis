@@ -349,8 +349,9 @@ doesn't use pins yet.
 - **Dark mode**: a button, remembered between starts. `app/theme.*` has all of the colors.
 - **Colors of the state**: green runs, yellow is idle, red ended with an error or at its max size. A dot shows them, as the
   text of a selected row is white. Virtual is still magenta in the SDR column, and written in the state.
-- **Start and stop buttons** in each row, and for all missions on top. Start stays enabled while a mission runs, as it then
-  says that it already does instead of restarting it.
+- **A button in each row** starts or stops the mission, and there are two for all missions on top. Starting one that already
+  runs (F5, start all) only says so. The button does what it shows, so it can't restart a mission that ended just before the
+  click.
 - **All missions are in one process**. A process per SDR would protect them from a crash of UHD, which virtual SDRs don't use.
 - **Catch**: a virtual SDR with 1 channel in each direction uses one file for both, so tx overwrites what rx reads. The app
   asks before it overwrites any file.

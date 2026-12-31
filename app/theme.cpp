@@ -3,8 +3,10 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
+#include <QPolygonF>
 #include <QSettings>
 #include <QStyleFactory>
+#include <utility>
 
 namespace mantis::app {
     namespace {
@@ -35,6 +37,24 @@ namespace mantis::app {
                                .dim = 0x7d7f85,
                                .highlight = 0x2f6fb3,
                                .link = 0x7fb2ff};
+
+        //! draw a shape in the color of button text, and dimmed for disabled buttons
+        QIcon draw_icon(const QPolygonF& shape) { // in a square of 64
+            QIcon icon;
+            for (const auto& [mode, group] :
+                 {std::pair{QIcon::Normal, QPalette::Active}, {QIcon::Disabled, QPalette::Disabled}}) {
+                QPixmap pixmap(64, 64); // scaled down when drawn, so that it's sharp on every screen
+                pixmap.fill(Qt::transparent);
+                QPainter painter(&pixmap);
+                painter.setRenderHint(QPainter::Antialiasing);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QApplication::palette().color(group, QPalette::ButtonText));
+                painter.drawPolygon(shape);
+                painter.end();
+                icon.addPixmap(pixmap, mode);
+            }
+            return icon;
+        }
     } // namespace
 
     bool load_dark_mode() {
@@ -101,4 +121,7 @@ namespace mantis::app {
         }
         return icon;
     }
+
+    QIcon get_start_icon() { return draw_icon(QPolygonF({{16, 8}, {56, 32}, {16, 56}})); }
+    QIcon get_stop_icon() { return draw_icon(QPolygonF({{12, 12}, {52, 12}, {52, 52}, {12, 52}})); }
 } // namespace mantis::app

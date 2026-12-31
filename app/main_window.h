@@ -14,6 +14,7 @@
 class QAction;
 class QLabel;
 class QPlainTextEdit;
+class QPushButton;
 class QProgressBar;
 class QTableWidget;
 
@@ -84,7 +85,7 @@ namespace mantis::app {
 
       private:
         //! columns of the table
-        enum column { NAME, SDR, CHANNELS, STATE, BUTTONS, COLUMN_COUNT };
+        enum column { NAME, SDR, CHANNELS, STATE, BUTTON, COLUMN_COUNT };
 
         //! when samples of a mission last moved, to notice when it is stuck
         struct movement {
@@ -93,8 +94,10 @@ namespace mantis::app {
         };
 
         void make_actions();
-        //! start and stop button for a row of the table
-        QWidget* make_buttons(const std::string& name);
+        //! the button in a row of the table, which either starts or stops the mission
+        QPushButton* make_button(const std::string& name);
+        //! make it show what it does now
+        static void update_button(QPushButton& button, engine::stream_stats::state current);
         [[nodiscard]] std::vector<std::string> get_selected() const;
         //! name of the mission whose details are shown, empty if there is none
         [[nodiscard]] std::string get_current() const;

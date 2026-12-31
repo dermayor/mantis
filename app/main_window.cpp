@@ -32,7 +32,8 @@ namespace mantis::app {
         constexpr auto REFRESH_TIME = 100ms;
         constexpr auto STUCK_TIME = 1s; // without a sample
         constexpr int LOG_LINES = 1000;
-        constexpr int LEVEL_FLOOR = -60; // dBFS
+        constexpr const char* STOPS = "stops"; // property of a button in the table: whether it stops or starts
+        constexpr int LEVEL_FLOOR = -60;       // dBFS
 
         QString format_time(double seconds) {
             const auto total = static_cast<long long>(seconds);
@@ -176,7 +177,8 @@ namespace mantis::app {
         this->table->verticalHeader()->hide();
         this->table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         this->table->horizontalHeader()->setSectionResizeMode(STATE, QHeaderView::Stretch);
-        this->table->horizontalHeader()->setSectionResizeMode(BUTTONS, QHeaderView::ResizeToContents);
+        this->table->horizontalHeader()->setSectionResizeMode(BUTTON, QHeaderView::Fixed);
+        this->table->setColumnWidth(BUTTON, 48);
         this->table->setColumnWidth(NAME, 170);
         this->table->setColumnWidth(SDR, 180);
         this->table->setColumnWidth(CHANNELS, 160);
@@ -250,7 +252,7 @@ namespace mantis::app {
         bar->addSeparator();
         this->start_action = add("Start", Qt::Key_F5, [this]() { this->start_selected(); });
         this->stop_action = add("Stop", Qt::Key_F6, [this]() { this->stop_selected(); });
-        for (auto* action : {this->start_action, this->stop_action}) { // each row has buttons, so only keep the keys
+        for (auto* action : {this->start_action, this->stop_action}) { // each row has a button, so only keep the keys
             bar->removeAction(action);
             this->addAction(action);
         }
@@ -275,22 +277,31 @@ namespace mantis::app {
         this->rebuild(); // the table has colors of its own. Lines that are already in the log keep theirs
     }
 
-    QWidget* main_window::make_buttons(const std::string& name) {
-        auto* start_button = new QPushButton("Start");
-        auto* stop_button = new QPushButton("Stop");
-        connect(start_button, &QPushButton::clicked, this, [this, name]() { this->start({name}); });
-        connect(stop_button, &QPushButton::clicked, this, [this, name]() { this->manager.stop(name); });
-        start_button->setObjectName("start");
-        stop_button->setObjectName("stop"); // refresh looks for it
-        auto* widget = new QWidget;
-        auto* layout = new QHBoxLayout(widget);
-        layout->setContentsMargins(4, 2, 4, 2);
-        layout->setSpacing(4);
-        for (auto* button : {start_button, stop_button}) {
-            button->setFocusPolicy(Qt::NoFocus); // so that the keys of the table keep working
-            layout->addWidget(button);
+    QPushButton* main_window::make_button(const std::string& name) {
+        auto* button = new QPushButton;
+        button->setFocusPolicy(Qt::NoFocus); // so that the keys of the table keep working
+        connect(button, &QPushButton::clicked, this, [this, name, button]() {
+            // do what the button shows: a mission that ended just before the click must not start again
+            if (button->property(STOPS).toBool()) {
+                this->manager.stop(name);
+                this->refresh();
+            } else {
+                this->start({name});
+            }
+        });
+        return button;
+    }
+
+    void main_window::update_button(QPushButton& button, state current) {
+        const bool stops = current != state::IDLE;
+        button.setEnabled(current != state::STOPPING);
+        if (const auto old = button.property(STOPS); old.isValid() && old.toBool() == stops) {
+            return;
         }
-        return widget;
+        button.setProperty(STOPS, stops);
+        button.setIcon(stops ? get_stop_icon() : get_start_icon());
+        button.setToolTip(stops ? "Stop" : "Start");
+        button.setAccessibleName(button.toolTip()); // for screen readers, as it has no text
     }
 
     void main_window::rebuild() {
@@ -307,7 +318,7 @@ namespace mantis::app {
             this->table->item(row, SDR)->setText("VIRTUAL  " + to_qt(mission.sdr));
             this->table->item(row, SDR)->setForeground(virtual_color());
             this->table->item(row, CHANNELS)->setText(describe_channels(mission));
-            this->table->setCellWidget(row, BUTTONS, this->make_buttons(mission.name));
+            this->table->setCellWidget(row, BUTTON, this->make_button(mission.name));
         }
         auto names = selected;
         std::erase(names, current);
@@ -482,9 +493,7 @@ namespace mantis::app {
                 item->setForeground(get_text_color(light));
                 item->setIcon(get_dot(light));
             }
-            this->table->cellWidget(row, BUTTONS)
-                ->findChild<QPushButton*>("stop")
-                ->setEnabled(stats.current != state::IDLE);
+            update_button(*static_cast<QPushButton*>(this->table->cellWidget(row, BUTTON)), stats.current);
             if (stats.current == state::IDLE && this->movements.erase(name.toStdString()) > 0) { // just ended
                 this->add_log("\"" + name + "\" " + text,
                               light == mission_light::FAILED ? std::optional(error_color()) : std::nullopt);

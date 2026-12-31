@@ -243,16 +243,15 @@ TEST_CASE("app shows how missions end") {
     CHECK(get_light(window, "sent") == mission_light::IDLE);
 }
 
-//! click a button in the row of a mission. "start" or "stop"
-static void click(const main_window& window, const std::string& name, const QString& button) {
+//! the button in the row of a mission
+static QPushButton& get_button(const main_window& window, const std::string& name) {
     const auto* table = window.findChild<QTableWidget*>();
     for (int row = 0; row < table->rowCount(); row++) {
         if (table->item(row, 0)->text().toStdString() == name) {
-            table->cellWidget(row, 4)->findChild<QPushButton*>(button)->click();
-            return;
+            return *dynamic_cast<QPushButton*>(table->cellWidget(row, 4));
         }
     }
-    FAIL("no such mission");
+    throw std::runtime_error("no such mission");
 }
 
 TEST_CASE("app buttons start and stop") {
@@ -284,16 +283,25 @@ TEST_CASE("app buttons start and stop") {
     };
     const auto is_running = [&](const std::string& name) { return get_light(window, name) == mission_light::RUNNING; };
 
-    click(window, "a", "stop"); // disabled, nothing happens
-    click(window, "a", "start");
+    const auto get_image = [&](const std::string& name) {
+        return get_button(window, name).icon().pixmap(16).toImage();
+    };
+    const auto start_image = get_image("a");
+    CHECK(get_button(window, "a").toolTip() == "Start");
+    get_button(window, "a").click();
     REQUIRE(run_until([&]() { return is_running("a"); }));
     CHECK_FALSE(manager.is_active("b"));
     CHECK(notices.empty());
+    CHECK(get_button(window, "a").toolTip() == "Stop");
+    CHECK(get_button(window, "b").toolTip() == "Start");
+    CHECK(get_image("a") != start_image);
+    CHECK(get_image("b") == start_image);
 
     // starting it again only says so. A restart would begin at 0
     REQUIRE(run_until([&]() { return manager.get_stats("a").rx->samples > 100000; }));
     const auto start = manager.get_stats("a").start;
-    click(window, "a", "start");
+    window.select({"a"});
+    window.start_selected(); // F5
     CHECK(notices == std::vector<std::string>{"\"a\" is already running"});
     CHECK(manager.get_stats("a").start == start);
     CHECK(manager.get_stats("a").rx->samples > 100000);
@@ -307,9 +315,19 @@ TEST_CASE("app buttons start and stop") {
     CHECK(notices.size() == 3);
     CHECK(notices.back() == "\"a\" is already running\n\"b\" is already running");
 
-    click(window, "a", "stop");
+    get_button(window, "a").click();
     REQUIRE(run_until([&]() { return get_state(window, "a").starts_with("STOPPED"); }));
     CHECK(manager.is_active("b"));
+    CHECK(get_button(window, "a").toolTip() == "Start");
+    CHECK(get_button(window, "a").isEnabled());
+
+    // it does what it shows, even if the mission ended and the window doesn't know yet
+    manager.stop("b");
+    REQUIRE(wait_until([&]() { return !manager.is_active("b"); }));
+    get_button(window, "b").click();
+    CHECK_FALSE(manager.is_active("b"));
+    window.start_all();
+    REQUIRE(run_until([&]() { return is_running("a") && is_running("b"); }));
     trigger("Stop all");
     REQUIRE(run_until([&]() { return get_state(window, "b").starts_with("STOPPED"); }));
 }

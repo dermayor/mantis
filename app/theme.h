@@ -42,4 +42,8 @@ namespace mantis::app {
      * that
      */
     QIcon get_dot(mission_light light);
+
+    //! a triangle to start, or a square to stop, in the color of button text. Get them again after changing the theme
+    QIcon get_start_icon();
+    QIcon get_stop_icon();
 } // namespace mantis::app
