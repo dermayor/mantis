@@ -10,7 +10,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -136,10 +135,7 @@ namespace mantis::engine {
         //! state of a mission, or how it ended. All defaults if it never ran
         [[nodiscard]] stream_stats get_stats(const std::string& name) const;
 
-        /**
-         * @brief existing files that starting a mission would overwrite, except for those written by missions since the
-         * manager was created
-         */
+        //! existing files that starting a mission would overwrite, also those that a mission wrote earlier
         [[nodiscard]] std::vector<std::string> get_overwritten_files(const std::string& name) const;
 
       private:
@@ -155,6 +151,5 @@ namespace mantis::engine {
         std::string path;
         mission_data data;
         std::map<std::string, std::unique_ptr<stream>> streams; // by mission name, only of those that ever ran
-        std::set<std::string> own_files;                        // written since we were created
     };
 } // namespace mantis::engine

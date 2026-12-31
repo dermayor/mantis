@@ -8,6 +8,7 @@
 #include <iterator>
 #include <mantis/detail/utilities/exceptions.h>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <sys/socket.h>
 
 namespace mantis::engine {
@@ -580,9 +581,6 @@ namespace mantis::engine {
         if (stream == nullptr) {
             stream = std::make_unique<engine::stream>();
         }
-        for (auto& file : this->get_written_files(mission)) {
-            this->own_files.insert(std::move(file));
-        }
         stream->start({.device = make_device(*this->find_sdr(mission.sdr)), .rx = mission.rx, .tx = mission.tx});
     }
 
@@ -613,9 +611,9 @@ namespace mantis::engine {
 
     std::vector<std::string> mission_manager::get_overwritten_files(const std::string& name) const {
         auto files = this->get_written_files(this->get_mission(name));
-        std::erase_if(files, [&](const std::string& file) {
+        std::erase_if(files, [](const std::string& file) {
             std::error_code ec;
-            return this->own_files.contains(file) || !std::filesystem::is_regular_file(file, ec);
+            return !std::filesystem::is_regular_file(file, ec);
         });
         return files;
     }

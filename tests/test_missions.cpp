@@ -266,8 +266,7 @@ TEST_CASE("starting a mission tells which files it overwrites") {
     manager.stop("a");
     wait_for_end(manager);
     CHECK(read_file(dir / "sdr_tx_channel_1").size() > 3); // so we do know the name that the SDR uses
-    CHECK(manager.get_overwritten_files("a").empty());     // ours by now
-    CHECK(mission_manager(dir / "missions.json").get_overwritten_files("a").size() == 3);
+    CHECK(manager.get_overwritten_files("a").size() == 3); // also those that it wrote itself
 }
 
 TEST_CASE("missions of a b200 follow its rules") {

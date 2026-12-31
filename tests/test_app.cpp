@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QLabel>
+#include <QPushButton>
 #include <QSettings>
 #include <QTableWidget>
 #include <QTest>
@@ -44,6 +45,28 @@ static std::string get_state(const main_window& window, const std::string& name)
         }
     }
     return "missing";
+}
+
+//! the color of the state column. Empty if the dot doesn't match its text, or is tinted in a selected row
+static std::optional<mission_light> get_light(const main_window& window, const std::string& name) {
+    const auto* table = window.findChild<QTableWidget*>();
+    for (int row = 0; row < table->rowCount(); row++) {
+        const auto* item = table->item(row, 3);
+        if (table->item(row, 0)->text().toStdString() != name) {
+            continue;
+        }
+        for (const auto light : {mission_light::RUNNING, mission_light::IDLE, mission_light::FAILED}) {
+            const auto get_center = [](const QIcon& icon, QIcon::Mode mode) {
+                return icon.pixmap(QSize(16, 16), mode).toImage().pixelColor(8, 8);
+            };
+            const auto dot = get_center(get_dot(light), QIcon::Normal);
+            if (item->foreground().color() == get_text_color(light) && get_center(item->icon(), QIcon::Normal) == dot &&
+                get_center(item->icon(), QIcon::Selected) == dot) {
+                return light;
+            }
+        }
+    }
+    return {};
 }
 
 //! save a picture for a person to look at, if MANTIS_SCREENSHOTS is the folder to put it in
@@ -128,7 +151,8 @@ TEST_CASE("app runs missions") {
         questions++;
         return answer;
     });
-    CHECK(get_state(window, "record") == "stopped");
+    CHECK(get_state(window, "record") == "IDLE");
+    CHECK(get_light(window, "record") == mission_light::IDLE);
 
     window.select({"record"});
     window.start_selected(); // would overwrite a file, and we say no
@@ -139,6 +163,7 @@ TEST_CASE("app runs missions") {
     answer = true;
     window.start_selected();
     REQUIRE(run_until([&]() { return get_state(window, "record").starts_with("RUNNING (VIRTUAL)"); }));
+    CHECK(get_light(window, "record") == mission_light::RUNNING);
     REQUIRE(run_until([&]() { return manager.get_stats("record").rx->samples > 100000; }));
     window.refresh();
     bool shows_dead = false;
@@ -161,11 +186,24 @@ TEST_CASE("app runs missions") {
     CHECK(manager.is_active("record"));
 
     window.stop_selected();
-    REQUIRE(run_until([&]() { return get_state(window, "record").starts_with("stopped  00:00:"); }));
+    REQUIRE(run_until([&]() { return get_state(window, "record").starts_with("STOPPED  00:00:"); }));
+    CHECK(get_light(window, "record") == mission_light::IDLE);
+
+    // it wrote these files itself, but they are asked about as well. Once for all missions, and before writing anything
+    const auto recorded = read_file(dir / "record_ch0.fc32");
+    questions = 0;
+    answer = false;
+    window.select({"record", "conflict"});
+    window.start_selected();
+    CHECK(questions == 1);
+    CHECK_FALSE(manager.is_any_active());
+    CHECK(get_light(window, "record") == mission_light::IDLE);
+    CHECK(read_file(dir / "record_ch0.fc32") == recorded);
+
+    answer = true;
     window.select({"conflict"});
     window.start_selected();
     REQUIRE(run_until([&]() { return manager.is_active("conflict"); }));
-    answer = true;
     QCloseEvent quit;
     QApplication::sendEvent(&window, &quit);
     CHECK(quit.isAccepted());
@@ -185,13 +223,131 @@ TEST_CASE("app shows how missions end") {
     failing.rx->filename = dir / "missing/file";
     manager.set_mission("", failing);
 
+    engine::mission sent{.name = "sent", .sdr = "loop", .rx = {}, .tx = {}};
+    sent.tx = {.channels = {1}, .filename = dir / "to_send"};
+    write_file(dir / "to_send", std::string(8000, 'a'));
+    manager.set_mission("", sent);
+
     main_window window(manager);
     window.select({"done"});
     window.start_selected();
-    REQUIRE(run_until([&]() { return get_state(window, "done").starts_with("finished"); }));
+    REQUIRE(run_until([&]() { return get_state(window, "done").starts_with("STOPPED: max size reached"); }));
+    CHECK(get_light(window, "done") == mission_light::FAILED);
     window.select({"failing"});
     window.start_selected();
-    REQUIRE(run_until([&]() { return get_state(window, "failing").starts_with("failed: "); }));
+    REQUIRE(run_until([&]() { return get_state(window, "failing").starts_with("FAILED: "); }));
+    CHECK(get_light(window, "failing") == mission_light::FAILED);
+    window.select({"sent"});
+    window.start_selected();
+    REQUIRE(run_until([&]() { return get_state(window, "sent").starts_with("FINISHED"); }));
+    CHECK(get_light(window, "sent") == mission_light::IDLE);
+}
+
+//! click a button in the row of a mission. "start" or "stop"
+static void click(const main_window& window, const std::string& name, const QString& button) {
+    const auto* table = window.findChild<QTableWidget*>();
+    for (int row = 0; row < table->rowCount(); row++) {
+        if (table->item(row, 0)->text().toStdString() == name) {
+            table->cellWidget(row, 4)->findChild<QPushButton*>(button)->click();
+            return;
+        }
+    }
+    FAIL("no such mission");
+}
+
+TEST_CASE("app buttons start and stop") {
+    temp_dir dir;
+    use_virtual(dir);
+    write_file(dir / "sdr_rx_channel_0.fc32", std::string(8000, 'a'));
+    write_file(dir / "sdr_rx_channel_1.fc32", std::string(8000, 'a'));
+    engine::mission_manager manager(dir / "missions.json");
+    auto sdr = make_sdr(dir);
+    sdr.type = "virtual"; // a b200 needs both channels in the same mission
+    manager.set_sdr("", sdr);
+    for (const size_t i : {0, 1}) {
+        auto mission = make_mission(dir, i == 0 ? "a" : "b");
+        mission.rx->channels = {i};
+        mission.rx->max_bytes = {};
+        manager.set_mission("", mission);
+    }
+    main_window window(manager);
+    window.set_question([](const QString&, const QString&) { return true; });
+    std::vector<std::string> notices;
+    window.set_notice([&](const QString&, const QString& text) { notices.push_back(text.toStdString()); });
+    const auto trigger = [&](const QString& text) {
+        for (auto* action : window.findChildren<QAction*>()) {
+            if (action->text() == text) {
+                return action->trigger();
+            }
+        }
+        FAIL("no such button");
+    };
+    const auto is_running = [&](const std::string& name) { return get_light(window, name) == mission_light::RUNNING; };
+
+    click(window, "a", "stop"); // disabled, nothing happens
+    click(window, "a", "start");
+    REQUIRE(run_until([&]() { return is_running("a"); }));
+    CHECK_FALSE(manager.is_active("b"));
+    CHECK(notices.empty());
+
+    // starting it again only says so. A restart would begin at 0
+    REQUIRE(run_until([&]() { return manager.get_stats("a").rx->samples > 100000; }));
+    const auto start = manager.get_stats("a").start;
+    click(window, "a", "start");
+    CHECK(notices == std::vector<std::string>{"\"a\" is already running"});
+    CHECK(manager.get_stats("a").start == start);
+    CHECK(manager.get_stats("a").rx->samples > 100000);
+
+    trigger("Start all");
+    CHECK(notices.size() == 2);
+    CHECK(notices.back() == "\"a\" is already running");
+    REQUIRE(run_until([&]() { return is_running("b"); }));
+    CHECK(manager.get_stats("a").start == start);
+    trigger("Start all"); // a single notice for both
+    CHECK(notices.size() == 3);
+    CHECK(notices.back() == "\"a\" is already running\n\"b\" is already running");
+
+    click(window, "a", "stop");
+    REQUIRE(run_until([&]() { return get_state(window, "a").starts_with("STOPPED"); }));
+    CHECK(manager.is_active("b"));
+    trigger("Stop all");
+    REQUIRE(run_until([&]() { return get_state(window, "b").starts_with("STOPPED"); }));
+}
+
+TEST_CASE("app opens with the saved missions, all idle") {
+    temp_dir dir;
+    use_virtual(dir);
+    write_file(dir / "sdr_rx_channel_0.fc32", std::string(8000, 'a'));
+    {
+        engine::mission_manager manager(dir / "missions.json");
+        manager.set_sdr("", make_sdr(dir));
+        manager.set_mission("", make_mission(dir, "running"));
+        auto failing = make_mission(dir, "failing");
+        failing.rx->channels = {1};
+        failing.rx->filename = dir / "missing/file";
+        manager.set_mission("", failing);
+        main_window window(manager);
+        window.set_question([](const QString&, const QString&) { return true; });
+        window.select({"running", "failing"});
+        window.start_selected();
+        REQUIRE(run_until([&]() { return get_light(window, "running") == mission_light::RUNNING; }));
+        REQUIRE(run_until([&]() { return get_light(window, "failing") == mission_light::FAILED; }));
+        QCloseEvent quit;
+        QApplication::sendEvent(&window, &quit);
+        REQUIRE(quit.isAccepted());
+    }
+
+    engine::mission_manager manager(dir / "missions.json");
+    main_window window(manager);
+    for (const auto* name : {"running", "failing"}) {
+        INFO(name);
+        CHECK(get_state(window, name) == "IDLE");
+        CHECK(get_light(window, name) == mission_light::IDLE);
+        REQUIRE(manager.find_mission(name) != nullptr);
+    }
+    CHECK_FALSE(manager.is_any_active());
+    CHECK(manager.find_mission("running")->rx->max_bytes == 20'000'000);
+    CHECK(manager.find_mission("failing")->rx->channels == std::vector<size_t>{1});
 }
 
 //! how well text can be read, 1 to 21. 4.5 is what the accessibility guidelines ask for
@@ -233,7 +389,7 @@ TEST_CASE("app dark mode") {
         for (const auto role : {QPalette::Window, QPalette::Base}) {
             const auto background = palette.color(role);
             for (const auto& text :
-                 {palette.color(QPalette::WindowText), virtual_color(), error_color(), good_color()}) {
+                 {palette.color(QPalette::WindowText), virtual_color(), error_color(), good_color(), idle_color()}) {
                 INFO(text.name().toStdString() << " on " << background.name().toStdString());
                 CHECK(get_contrast(text, background) >= 4.5);
             }

@@ -368,12 +368,16 @@ cmake --build build -j
 - **Missions can share an SDR** if they use different channels. One that needs a channel of a running mission, or writes to
   the same file, doesn't start and says why. It never affects those that are running
 - Missions that are started together aren't aligned with each other. Channels that have to be belong in the same mission
+- The **state** is green while a mission runs, yellow while it's idle (never started, stopped by you, or done sending), and
+  red if it ended with an error or reached its max size
 - **Max size** stops receiving once all files of the mission have that size together. It starts at 10 GB, untick it for no
   limit. Whatever a virtual SDR writes while transmitting has no limit
 - A mission ends by itself once both of its directions are done. If one of them fails, both end
-- Starting asks before it overwrites files, except for those that missions wrote since the app was opened
-- Quitting stops all missions. Nothing starts by itself when the app is opened
+- Starting asks before it overwrites any file, also one that the mission wrote itself. If you say no, nothing starts
+- Quitting stops all missions. They are saved, and all idle when the app is opened again. Nothing starts by itself
 - Dark mode follows the desktop until you press its button. The choice is kept in `~/.config/mantis/mantis-app.conf`
+- Each row has buttons to start and stop it, **Start all** and **Stop all** are on top. Starting a mission that already runs
+  only says so, it's never restarted
 - F5 starts and F6 stops the selected missions, a double click edits
 
 ### Missions file

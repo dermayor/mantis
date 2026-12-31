@@ -12,6 +12,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTime>
@@ -160,19 +161,25 @@ namespace mantis::app {
           tx(new direction_view("Transmit")), log(new QPlainTextEdit) {
         this->setWindowTitle("Mantis (virtual SDRs only)");
         this->ask = [this](const QString& question_title, const QString& text) {
-            return QMessageBox::question(this, question_title, text) == QMessageBox::Yes;
+            // enter means no, as all of the questions are about losing something
+            return QMessageBox::question(this, question_title, text, QMessageBox::Yes | QMessageBox::No,
+                                         QMessageBox::No) == QMessageBox::Yes;
+        };
+        this->tell = [this](const QString& notice_title, const QString& text) {
+            QMessageBox::information(this, notice_title, text);
         };
 
-        this->table->setHorizontalHeaderLabels({"Mission", "SDR", "Channels", "State"});
+        this->table->setHorizontalHeaderLabels({"Mission", "SDR", "Channels", "State", ""});
         this->table->setSelectionBehavior(QAbstractItemView::SelectRows);
         this->table->setSelectionMode(QAbstractItemView::ExtendedSelection);
         this->table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         this->table->verticalHeader()->hide();
         this->table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-        this->table->horizontalHeader()->setStretchLastSection(true);
-        this->table->setColumnWidth(NAME, 200);
-        this->table->setColumnWidth(SDR, 200);
-        this->table->setColumnWidth(CHANNELS, 180);
+        this->table->horizontalHeader()->setSectionResizeMode(STATE, QHeaderView::Stretch);
+        this->table->horizontalHeader()->setSectionResizeMode(BUTTONS, QHeaderView::ResizeToContents);
+        this->table->setColumnWidth(NAME, 170);
+        this->table->setColumnWidth(SDR, 180);
+        this->table->setColumnWidth(CHANNELS, 160);
         connect(this->table, &QTableWidget::itemSelectionChanged, this, [this]() {
             this->update_actions();
             this->show_details();
@@ -243,6 +250,11 @@ namespace mantis::app {
         bar->addSeparator();
         this->start_action = add("Start", Qt::Key_F5, [this]() { this->start_selected(); });
         this->stop_action = add("Stop", Qt::Key_F6, [this]() { this->stop_selected(); });
+        for (auto* action : {this->start_action, this->stop_action}) { // each row has buttons, so only keep the keys
+            bar->removeAction(action);
+            this->addAction(action);
+        }
+        this->start_all_action = add("Start all", {}, [this]() { this->start_all(); });
         this->stop_all_action = add("Stop all", {}, [this]() { this->manager.stop_all(); });
         bar->addSeparator();
         add("SDRs...", {}, [this]() {
@@ -263,6 +275,24 @@ namespace mantis::app {
         this->rebuild(); // the table has colors of its own. Lines that are already in the log keep theirs
     }
 
+    QWidget* main_window::make_buttons(const std::string& name) {
+        auto* start_button = new QPushButton("Start");
+        auto* stop_button = new QPushButton("Stop");
+        connect(start_button, &QPushButton::clicked, this, [this, name]() { this->start({name}); });
+        connect(stop_button, &QPushButton::clicked, this, [this, name]() { this->manager.stop(name); });
+        start_button->setObjectName("start");
+        stop_button->setObjectName("stop"); // refresh looks for it
+        auto* widget = new QWidget;
+        auto* layout = new QHBoxLayout(widget);
+        layout->setContentsMargins(4, 2, 4, 2);
+        layout->setSpacing(4);
+        for (auto* button : {start_button, stop_button}) {
+            button->setFocusPolicy(Qt::NoFocus); // so that the keys of the table keep working
+            layout->addWidget(button);
+        }
+        return widget;
+    }
+
     void main_window::rebuild() {
         const auto selected = this->get_selected();
         const auto current = this->get_current();
@@ -277,6 +307,7 @@ namespace mantis::app {
             this->table->item(row, SDR)->setText("VIRTUAL  " + to_qt(mission.sdr));
             this->table->item(row, SDR)->setForeground(virtual_color());
             this->table->item(row, CHANNELS)->setText(describe_channels(mission));
+            this->table->setCellWidget(row, BUTTONS, this->make_buttons(mission.name));
         }
         auto names = selected;
         std::erase(names, current);
@@ -339,9 +370,26 @@ namespace mantis::app {
         this->rebuild();
     }
 
-    void main_window::start_selected() {
-        auto names = this->get_selected();
-        std::erase_if(names, [&](const auto& name) { return this->manager.is_active(name); });
+    void main_window::start_all() {
+        std::vector<std::string> names;
+        for (const auto& mission : this->manager.get_missions()) {
+            names.push_back(mission.name);
+        }
+        this->start(names);
+    }
+
+    void main_window::start(const std::vector<std::string>& all_names) {
+        std::vector<std::string> names;
+        QStringList active;
+        for (const auto& name : all_names) {
+            const auto current = this->manager.get_stats(name).current;
+            if (current == state::IDLE) {
+                names.push_back(name);
+            } else {
+                active << "\"" + to_qt(name) + "\" is " +
+                              (current == state::STOPPING ? "still stopping" : "already running");
+            }
+        }
 
         QStringList files;
         for (const auto& name : names) {
@@ -364,6 +412,10 @@ namespace mantis::app {
             }
         }
         this->refresh();
+        if (!active.isEmpty()) {
+            this->add_log(active.join(", "));
+            this->tell("Already running", active.join("\n"));
+        }
     }
 
     void main_window::stop_selected() {
@@ -372,15 +424,15 @@ namespace mantis::app {
         }
     }
 
-    std::pair<QString, std::optional<QColor>> main_window::describe_state(const std::string& name,
-                                                                          const engine::stream_stats& stats) {
+    std::pair<QString, mission_light> main_window::describe_state(const std::string& name,
+                                                                  const engine::stream_stats& stats) {
         const auto samples = (stats.rx ? stats.rx->samples : 0) + (stats.tx ? stats.tx->samples : 0);
         const auto time = format_time(get_seconds(stats));
         switch (stats.current) {
         case state::STARTING:
-            return {"opening the SDR", {}};
+            return {"OPENING THE SDR", mission_light::IDLE};
         case state::STOPPING:
-            return {"stopping", {}};
+            return {"STOPPING", mission_light::IDLE};
         case state::RUNNING: {
             auto& movement = this->movements[name];
             const auto now = std::chrono::steady_clock::now();
@@ -388,22 +440,25 @@ namespace mantis::app {
                 movement = {.samples = samples, .last = now};
             }
             if (now - movement.last > STUCK_TIME) {
-                return {"waiting for data  " + time, {}};
+                return {"WAITING FOR DATA  " + time, mission_light::RUNNING};
             }
-            return {"RUNNING (VIRTUAL)  " + time, virtual_color()};
+            return {"RUNNING (VIRTUAL)  " + time, mission_light::RUNNING};
         }
         case state::IDLE:
             break;
         }
         if (!stats.error.empty()) {
-            return {"failed: " + to_qt(stats.error), error_color()};
+            return {"FAILED: " + to_qt(stats.error), mission_light::FAILED};
         }
         if (!stats.rx && !stats.tx) { // never ran
-            return {"stopped", {}};
+            return {"IDLE", mission_light::IDLE};
         }
-        const bool finished = (!stats.rx || stats.rx->finished) && (!stats.tx || stats.tx->finished);
-        return finished ? std::pair{QString("finished  " + time), std::optional(good_color())}
-                        : std::pair{QString("stopped  " + time), std::optional<QColor>()};
+        if (stats.rx &&
+            stats.rx->finished) { // receiving only ends by itself at the limit, so later samples are missing
+            return {"STOPPED: max size reached  " + time, mission_light::FAILED};
+        }
+        const bool finished = !stats.rx && stats.tx->finished;
+        return {(finished ? "FINISHED  " : "STOPPED  ") + time, mission_light::IDLE};
     }
 
     void main_window::refresh() {
@@ -419,15 +474,20 @@ namespace mantis::app {
         for (int row = 0; row < this->table->rowCount(); row++) {
             const auto name = this->table->item(row, NAME)->text();
             const auto stats = this->manager.get_stats(name.toStdString());
-            const auto [text, color] = this->describe_state(name.toStdString(), stats);
+            const auto [text, light] = this->describe_state(name.toStdString(), stats);
             auto* item = this->table->item(row, STATE);
             if (item->text() != text) { // setting it draws the row again
                 item->setText(text);
                 item->setToolTip(text);
-                item->setData(Qt::ForegroundRole, color ? QVariant(QBrush(*color)) : QVariant());
+                item->setForeground(get_text_color(light));
+                item->setIcon(get_dot(light));
             }
+            this->table->cellWidget(row, BUTTONS)
+                ->findChild<QPushButton*>("stop")
+                ->setEnabled(stats.current != state::IDLE);
             if (stats.current == state::IDLE && this->movements.erase(name.toStdString()) > 0) { // just ended
-                this->add_log("\"" + name + "\" " + text, color);
+                this->add_log("\"" + name + "\" " + text,
+                              light == mission_light::FAILED ? std::optional(error_color()) : std::nullopt);
             }
         }
         this->show_details();
@@ -466,12 +526,12 @@ namespace mantis::app {
         const auto selected = this->get_selected();
         const auto is_active = [&](const auto& name) { return this->manager.is_active(name); };
         const bool any_active = std::ranges::any_of(selected, is_active);
-        const bool all_active = std::ranges::all_of(selected, is_active);
         this->edit_action->setEnabled(selected.size() == 1 && !any_active);
         this->copy_action->setEnabled(selected.size() == 1);
         this->remove_action->setEnabled(!selected.empty() && !any_active);
-        this->start_action->setEnabled(!selected.empty() && !all_active);
+        this->start_action->setEnabled(!selected.empty()); // says so if it already runs
         this->stop_action->setEnabled(any_active);
+        this->start_all_action->setEnabled(!this->manager.get_missions().empty());
         this->stop_all_action->setEnabled(this->manager.is_any_active());
     }
 

@@ -347,10 +347,14 @@ doesn't use pins yet.
   mission with a missing file doesn't overwrite the one it receives to.
 - **Missions** (`engine/missions.*`) don't depend on Qt, so that the TUI could use them on a Mac.
 - **Dark mode**: a button, remembered between starts. `app/theme.*` has all of the colors.
+- **Colors of the state**: green runs, yellow is idle, red ended with an error or at its max size. A dot shows them, as the
+  text of a selected row is white. Virtual is still magenta in the SDR column, and written in the state.
+- **Start and stop buttons** in each row, and for all missions on top. Start stays enabled while a mission runs, as it then
+  says that it already does instead of restarting it.
 - **All missions are in one process**. A process per SDR would protect them from a crash of UHD, which virtual SDRs don't use.
 - **Catch**: a virtual SDR with 1 channel in each direction uses one file for both, so tx overwrites what rx reads. The app
-  asks before it overwrites a file that it didn't write itself.
-- **Tested**, with `gpio` merged in: all tests pass on Linux, in Ubuntu 24.04 with Qt 6.4: 144 with UHD 4.6 (fake USRP) and
-  python, 113 with ASan/UBSan and with TSan, and 109 with clang (without the CLI and TUI programs). `engine/` compiles with
+  asks before it overwrites any file.
+- **Tested**, with `gpio` merged in: all tests pass on Linux, in Ubuntu 24.04 with Qt 6.4: 146 with UHD 4.6 (fake USRP) and
+  python, 115 with ASan/UBSan and with TSan, and 111 with clang (without the CLI and TUI programs). `engine/` compiles with
   libc++. New ones are in `test_engine.cpp`, `test_missions.cpp` and `test_app.cpp`. The app was also clicked through on a
   virtual screen. **Not tried**: a radio (the app can't use one), a real desktop, a Mac, and CI on GitHub.

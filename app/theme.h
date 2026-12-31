@@ -5,6 +5,7 @@
  * @brief dark and light mode of mantis-app, and the colors that have a meaning. Only for the ui thread
  */
 #include <QColor>
+#include <QIcon>
 
 namespace mantis::app {
     /**
@@ -23,4 +24,22 @@ namespace mantis::app {
     QColor virtual_color();
     QColor error_color();
     QColor good_color();
+    QColor idle_color();
+
+    //! what the state of a mission means, at a glance
+    enum class mission_light {
+        RUNNING, // green
+        IDLE,    // yellow: never started, stopped by the user, or everything was sent
+        FAILED   // red: ended by an error, or because the files are full
+    };
+
+    //! color for the text of a state, depends on the theme as well
+    QColor get_text_color(mission_light light);
+
+    /**
+     * @brief a dot in a bright color, the same in both themes
+     * @note the text of a selected row is white, so that only the dot shows its color there. It has a white ring for
+     * that
+     */
+    QIcon get_dot(mission_light light);
 } // namespace mantis::app

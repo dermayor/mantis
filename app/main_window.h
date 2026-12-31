@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../engine/missions.h"
+#include "theme.h"
 #include <QMainWindow>
 #include <chrono>
 #include <functional>
@@ -43,6 +44,9 @@ namespace mantis::app {
         //! asks the user a yes or no question. title, text
         using question = std::function<bool(const QString&, const QString&)>;
 
+        //! tells the user something that they have to confirm. title, text
+        using notice = std::function<void(const QString&, const QString&)>;
+
         //! @param manager must outlive the window
         explicit main_window(engine::mission_manager& manager);
         ~main_window() override;
@@ -52,10 +56,20 @@ namespace mantis::app {
         //! replace the message boxes which ask something, for tests
         void set_question(question new_question) { this->ask = std::move(new_question); }
 
+        //! replace the message boxes which only tell something, for tests
+        void set_notice(notice new_notice) { this->tell = std::move(new_notice); }
+
         //! select missions by name. The last one is shown
         void select(const std::vector<std::string>& names);
-        //! start all selected missions that aren't running, after asking whether files may be overwritten
-        void start_selected();
+        /**
+         * @brief start missions, after asking once whether existing files may be overwritten. If not, none of them
+         * starts
+         *
+         * Those that already run are left alone, and named in a single notice once the others were started.
+         */
+        void start(const std::vector<std::string>& names);
+        void start_selected() { this->start(this->get_selected()); }
+        void start_all();
         void stop_selected();
         //! update everything that changes while missions run, called by the timer
         void refresh();
@@ -70,7 +84,7 @@ namespace mantis::app {
 
       private:
         //! columns of the table
-        enum column { NAME, SDR, CHANNELS, STATE, COLUMN_COUNT };
+        enum column { NAME, SDR, CHANNELS, STATE, BUTTONS, COLUMN_COUNT };
 
         //! when samples of a mission last moved, to notice when it is stuck
         struct movement {
@@ -79,6 +93,8 @@ namespace mantis::app {
         };
 
         void make_actions();
+        //! start and stop button for a row of the table
+        QWidget* make_buttons(const std::string& name);
         [[nodiscard]] std::vector<std::string> get_selected() const;
         //! name of the mission whose details are shown, empty if there is none
         [[nodiscard]] std::string get_current() const;
@@ -87,19 +103,20 @@ namespace mantis::app {
         //! add a line to the log. Not thread safe, see pending_log
         void add_log(const QString& text, const std::optional<QColor>& color = {});
         void show_details();
-        //! text for the state column, and its color if it has one
-        std::pair<QString, std::optional<QColor>> describe_state(const std::string& name,
-                                                                 const engine::stream_stats& stats);
+        //! text for the state column, and its color
+        std::pair<QString, mission_light> describe_state(const std::string& name, const engine::stream_stats& stats);
         void update_actions();
 
         engine::mission_manager& manager;
         question ask;
+        notice tell;
 
         QAction* edit_action = nullptr;
         QAction* copy_action = nullptr;
         QAction* remove_action = nullptr;
         QAction* start_action = nullptr;
         QAction* stop_action = nullptr;
+        QAction* start_all_action = nullptr;
         QAction* stop_all_action = nullptr;
         QLabel* banner; // says that nothing is real
         QTableWidget* table;

@@ -1,6 +1,8 @@
 #include "theme.h"
 #include <QApplication>
+#include <QPainter>
 #include <QPalette>
+#include <QPixmap>
 #include <QSettings>
 #include <QStyleFactory>
 
@@ -66,4 +68,37 @@ namespace mantis::app {
     QColor virtual_color() { return is_dark ? 0xe879f9 : 0xa21caf; }
     QColor error_color() { return is_dark ? 0xf87171 : 0xb91c1c; }
     QColor good_color() { return is_dark ? 0x4ade80 : 0x166534; }
+    QColor idle_color() { return is_dark ? 0xfacc15 : 0x854d0e; }
+
+    QColor get_text_color(mission_light light) {
+        switch (light) {
+        case mission_light::RUNNING:
+            return good_color();
+        case mission_light::FAILED:
+            return error_color();
+        case mission_light::IDLE:
+            break;
+        }
+        return idle_color();
+    }
+
+    QIcon get_dot(mission_light light) {
+        const QColor color = light == mission_light::RUNNING  ? 0x22c55e
+                             : light == mission_light::FAILED ? 0xef4444
+                                                              : 0xeab308;
+        constexpr int SIZE = 64; // scaled down when drawn, so that it's sharp on every screen
+        QIcon icon;
+        for (const auto mode : {QIcon::Normal, QIcon::Selected}) { // without the second one, Qt tints it blue
+            QPixmap pixmap(SIZE, SIZE);
+            pixmap.fill(Qt::transparent);
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(mode == QIcon::Selected ? QPen(Qt::white, 6) : QPen(Qt::NoPen));
+            painter.setBrush(color);
+            painter.drawEllipse(QRect(0, 0, SIZE, SIZE).adjusted(10, 10, -10, -10));
+            painter.end();
+            icon.addPixmap(pixmap, mode);
+        }
+        return icon;
+    }
 } // namespace mantis::app

@@ -23,7 +23,7 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 
 - Passing on Linux: 82 tests without UHD, 108 with UHD 4.6, 110 with DPDK as well. Also clang, ASan/UBSan and TSan. ASan needs
   `ASAN_OPTIONS=verify_asan_link_order=0` for `uhd_binaries`, as the test preloads the fake USRP.
-- The branch `app`, with `gpio` merged in: 114 without UHD, 144 with UHD 4.6. Also clang, ASan/UBSan and TSan.
+- The branch `app`, with `gpio` merged in: 116 without UHD, 146 with UHD 4.6. Also clang, ASan/UBSan and TSan.
 - DPDK was run in a virtual machine up to where a radio would have to answer.
 - Passing on an M1 Mac (macOS 27.2) without UHD: all 76 tests of `overnight-review`. UHD, `scripts/install_local.sh` and the
   `dpdk-support` branch weren't tried on it.
