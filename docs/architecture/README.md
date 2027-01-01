@@ -1,7 +1,7 @@
 # Mantis architecture
 
 The SVGs are rendered from the `.dot` files next to them (`dot -Tsvg x.dot -o x.svg`). The rest are mermaid, which
-GitLab, Forgejo and GitHub render on their own.
+GitLab and GitHub render on their own.
 
 ## Components
 

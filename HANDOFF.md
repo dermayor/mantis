@@ -1,14 +1,15 @@
 # Handoff
 
-Where the work stands as of 2026-12-24, for whoever continues it. Temporary: delete it once this is merged. The rules for
+Where the work stands as of 2027-01-01, for whoever continues it. Temporary: delete it once this is merged. The rules for
 working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`, and postponed ideas in `FUTURE_CHANGES.md`.
 
 ## State
 
-- Everything is committed locally in `/home/mayord/projects/mantis-overnight`, branch `overnight-review`, on top of 71e5761.
-  Nothing was pushed, and there is no pull request.
-- `/home/mayord/projects/mantis` is the original. It has the owner's own uncommitted changes, so it was left alone. The copy
-  started from those changes, so they are also in here.
+- Everything is in [PR 40](https://github.com/dermayor/mantis/pull/40), from `overnight-work` into `v0.1.0`. All checks pass,
+  and merging it is up to the owner.
+- Work continues in `/home/mayord/projects/mantis`, a clone of the GitHub repository, on the branch `overnight-work`.
+- `/home/mayord/projects/mantis-overnight` is where it was done before, and is only kept as a backup. The local branches and
+  worktrees below are in there. `overnight-work` has all of them.
 - Done: bug fixes, docs and diagrams, CI, `mantis-tui`, macOS (Apple Silicon) port, `scripts/install_local.sh`, multi channel
   pipes, and a fake USRP for tests.
 - DPDK support is on the local branch `dpdk-support`, on top of `overnight-review`. See the end of
@@ -25,9 +26,10 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
   `ASAN_OPTIONS=verify_asan_link_order=0` for `uhd_binaries`, as the test preloads the fake USRP.
 - The branch `app`, with `gpio` merged in: 116 without UHD, 146 with UHD 4.6. Also clang, ASan/UBSan and TSan.
 - DPDK was run in a virtual machine up to where a radio would have to answer.
-- Passing on an M1 Mac (macOS 27.2) without UHD: all 76 tests of `overnight-review`. UHD, `scripts/install_local.sh` and the
-  `dpdk-support` branch weren't tried on it.
-- **Never run**: a real radio, and CI on GitHub (the workflows only exist locally).
+- Passing on an M1 Mac (macOS 27.2) without UHD: all 76 tests of `overnight-review`. UHD and
+  `scripts/install_local.sh` weren't tried on it.
+- Passing in the CI on GitHub: Linux without UHD, with UHD, and with DPDK, and macOS without UHD and with UHD 4.11 (136 tests).
+- **Never run**: a real radio, and `mantis-app` on a real desktop, unless the owner did.
 - The fake USRP only has the restrictions we found in the source of UHD. Passing on it doesn't prove that a radio works.
 - Without a test: releasing the GIL when taking channels in python, and the TUI waiting for all channels to finish sending.
 
@@ -44,8 +46,7 @@ working on the code are in `CLAUDE.md`, all changes in `OVERNIGHT_CHANGELOG.md`,
 
 ## Next
 
-1. Push and open a PR, once the owner asks for it. The project will probably move back to GitHub first. That is also the
-   first real run of CI.
+1. Merge PR 40, once the owner wants to. Delete this file then.
 2. Try `scripts/install_local.sh` on the Mac. The guide is in the README.
 3. With a radio: `multi_channel_check` (needs `-DCOMPILE_EXAMPLES=ON`). It only receives, unless given `--tx`, which sends
    zeros. To look out for on a B210: whether opening another channel disturbs one that is streaming.
