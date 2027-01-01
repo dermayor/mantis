@@ -22,11 +22,11 @@ mantis::driver_impl::virtual_i::virtual_rx_stream::virtual_rx_stream(
 
 size_t mantis::driver_impl::virtual_i::virtual_rx_stream::receive(const std::vector<char*>& buffs, size_t sample_size,
                                                                   size_t num_samples, go::mrx_metadata& rx_metadata) {
-    const deadline end(rx_metadata.timeout);
-    const auto waited = this->schedule.wait(rx_metadata, end.left());
-    if (waited == wait_result::TIMEOUT) {
+    const auto waited = this->schedule.wait(rx_metadata);
+    if (waited == wait_result::STOPPED) {
         return 0;
     }
+    const deadline end(rx_metadata.timeout.value_or(this->default_timeout));
 
     std::vector<size_t> received;
     for (size_t i = 0; i < this->sources.size(); i++) {
@@ -68,10 +68,10 @@ void mantis::driver_impl::virtual_i::virtual_tx_stream::push_message(
 size_t mantis::driver_impl::virtual_i::virtual_tx_stream::send(const std::vector<const char*>& buffs,
                                                                size_t sample_size, size_t num_samples,
                                                                go::mtx_metadata& tx_metadata) {
-    if (wait_for_time_spec(tx_metadata)) {
+    if (wait_for_time_spec(tx_metadata) == wait_result::LATE) {
         this->push_message(metadata_errors::async_mtx_metadata_error_codes::LATE);
     }
-    const deadline end(tx_metadata.timeout);
+    const deadline end(tx_metadata.timeout.value_or(this->default_timeout));
 
     size_t common = num_samples;
     for (size_t i = 0; i < this->sinks.size(); i++) {

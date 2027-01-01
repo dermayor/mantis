@@ -14,6 +14,7 @@
   "OTW_SDR_FORMAT": "sc16",
   "SOCKET_TYPE": 1,
   "USE_DPDK": false,
+  "DEFAULT_TIMEOUT": 0.1,
   "VIRTUAL_MSDRS": [
     {
       "NAME": "mock",

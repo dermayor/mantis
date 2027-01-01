@@ -12,6 +12,12 @@ namespace {
     //! how long to wait for samples which were already on their way when the stream was stopped
     constexpr double DRAIN_TIMEOUT_S = 0.05;
     constexpr auto MAX_DRAIN_TIME = std::chrono::seconds(1);
+    //! a start time which is closer than this is left to uhd
+    constexpr double NEAR_START_S = 0.02;
+    //! how often to check whether stop was called, while waiting for a start time
+    constexpr auto STOP_CHECK_INTERVAL = std::chrono::milliseconds(5);
+    //! how often to read the time of the device while waiting, as its clock drifts away from the one of the computer
+    constexpr double MAX_CLOCK_AGE_S = 1;
 
     uhd::stream_args_t get_stream_args(const std::vector<size_t>& channels, const std::vector<size_t>& dead) {
         uhd::stream_args_t args{mantis::config::CPU_SAMPLE_FORMAT, mantis::config::OTW_SDR_FORMAT};
@@ -46,8 +52,8 @@ mantis::driver_impl::uhd_i::uhd_rx_stream::~uhd_rx_stream() {
     }
 }
 
-double mantis::driver_impl::uhd_i::uhd_rx_stream::issue_start(uhd::stream_cmd_t cmd,
-                                                              std::optional<uhd::time_spec_t> time) {
+mantis::driver_impl::uhd_i::uhd_rx_stream::first_sample
+mantis::driver_impl::uhd_i::uhd_rx_stream::issue_start(uhd::stream_cmd_t cmd, std::optional<uhd::time_spec_t> time) {
     // the rate of dead channels isn't up to the user, but has to match for the streamer to work
     for (const size_t channel : this->dead) {
         const double rate = this->source->get_rx_rate(this->channels.front());
@@ -56,17 +62,34 @@ double mantis::driver_impl::uhd_i::uhd_rx_stream::issue_start(uhd::stream_cmd_t 
         }
     }
 
-    double delay = 0;
+    first_sample first{.delay = 0, .time = time};
     if (!time.has_value() && this->channels.size() + this->dead.size() > 1) {
-        delay = ALIGNED_START_DELAY_S;
-        time = this->source->get_time_now() + uhd::time_spec_t(delay);
+        first.delay = ALIGNED_START_DELAY_S;
+        time = this->source->get_time_now() + uhd::time_spec_t(first.delay);
     }
     cmd.stream_now = !time.has_value();
     if (time.has_value()) {
         cmd.time_spec = *time;
     }
     this->streamer->issue_stream_cmd(cmd);
-    return delay;
+    return first;
+}
+
+std::optional<double> mantis::driver_impl::uhd_i::uhd_rx_stream::wait_for(const uhd::time_spec_t& time) {
+    using clock = std::chrono::steady_clock;
+    double left = (time - this->source->get_time_now()).get_real_secs();
+    while (left > NEAR_START_S) {
+        const std::chrono::duration<double> wait_time(std::min(left - NEAR_START_S / 2, MAX_CLOCK_AGE_S));
+        const auto end = clock::now() + std::chrono::duration_cast<clock::duration>(wait_time);
+        while (clock::now() < end) {
+            if (this->streaming && this->stopping) {
+                return std::nullopt;
+            }
+            std::this_thread::sleep_until(std::min(end, clock::now() + STOP_CHECK_INTERVAL));
+        }
+        left = (time - this->source->get_time_now()).get_real_secs();
+    }
+    return std::max(left, 0.0);
 }
 
 size_t mantis::driver_impl::uhd_i::uhd_rx_stream::receive(const std::vector<char*>& buffs, size_t _sample_size,
@@ -78,11 +101,21 @@ size_t mantis::driver_impl::uhd_i::uhd_rx_stream::receive(const std::vector<char
     std::lock_guard guard(this->lock);
     uhd::rx_metadata_t uhd_md = rx_metadata.convert_to_uhd_md_rx();
 
-    double delay = std::exchange(this->start_delay, 0);
+    first_sample first = std::exchange(this->pending_start, {});
     if (!this->streaming) {
         uhd::stream_cmd_t cmd{uhd::stream_cmd_t::STREAM_MODE_NUM_SAMPS_AND_DONE};
         cmd.num_samps = num_samples;
-        delay = this->issue_start(cmd, uhd_md.has_time_spec ? std::optional(uhd_md.time_spec) : std::nullopt);
+        first = this->issue_start(cmd, uhd_md.has_time_spec ? std::optional(uhd_md.time_spec) : std::nullopt);
+    }
+
+    double timeout = rx_metadata.timeout.value_or(this->default_timeout) + first.delay;
+    if (first.time.has_value()) { // after the command was sent, as reading the time of the device isn't free
+        const auto left = this->wait_for(*first.time);
+        if (!left.has_value()) {
+            rx_metadata.code = metadata_errors::mrx_metadata_error_codes::TIMEOUT;
+            return 0;
+        }
+        timeout += *left;
     }
 
     this->all_buffs.assign(buffs.begin(), buffs.end());
@@ -91,8 +124,7 @@ size_t mantis::driver_impl::uhd_i::uhd_rx_stream::receive(const std::vector<char
         this->all_buffs.push_back(buff.data());
     }
 
-    const size_t received =
-        this->streamer->recv(this->all_buffs, num_samples, uhd_md, rx_metadata.timeout + delay, rx_metadata.one_packet);
+    const size_t received = this->streamer->recv(this->all_buffs, num_samples, uhd_md, timeout, rx_metadata.one_packet);
     go::mrx_metadata::from_uhd_md_rx(rx_metadata, uhd_md);
     return received;
 }
@@ -106,7 +138,7 @@ mantis::errors::error_code mantis::driver_impl::uhd_i::uhd_rx_stream::start(std:
     if (start_time.has_value()) {
         time.emplace(start_time->get_full_secs(), start_time->get_frac_secs());
     }
-    this->start_delay = this->issue_start(uhd::stream_cmd_t::STREAM_MODE_START_CONTINUOUS, time);
+    this->pending_start = this->issue_start(uhd::stream_cmd_t::STREAM_MODE_START_CONTINUOUS, time);
     this->streaming = true;
     return errors::error_code::SUCCESS;
 }
@@ -120,7 +152,7 @@ void mantis::driver_impl::uhd_i::uhd_rx_stream::stop() {
     }
     this->streamer->issue_stream_cmd(uhd::stream_cmd_t::STREAM_MODE_STOP_CONTINUOUS);
     this->streaming = false;
-    this->start_delay = 0;
+    this->pending_start = {};
 
     // whatever is left would otherwise be returned by the next receive
     const size_t max_samples = this->streamer->get_max_num_samps();
@@ -181,7 +213,7 @@ size_t mantis::driver_impl::uhd_i::uhd_tx_stream::send(const std::vector<const c
     }
 
     uhd::tx_metadata_t uhd_md = tx_metadata.convert_to_uhd_md_tx();
-    double timeout = tx_metadata.timeout;
+    double timeout = tx_metadata.timeout.value_or(this->default_timeout);
     if (!this->in_burst && num_samples > 0 && !uhd_md.has_time_spec && this->all_buffs.size() > 1) {
         // several channels are only aligned if they start at a set time
         uhd_md.start_of_burst = true;

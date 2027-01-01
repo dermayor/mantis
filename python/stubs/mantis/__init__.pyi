@@ -359,10 +359,12 @@ class mtx_metadata:
     def eov_positions(self, arg1: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> None:
         ...
     @property
-    def timeout(self) -> float:
-        ...
+    def timeout(self) -> float | None:
+        """
+        in seconds, None to use DEFAULT_TIMEOUT of the config.
+        """
     @timeout.setter
-    def timeout(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def timeout(self, arg0: typing.SupportsFloat | typing.SupportsIndex | None) -> None:
         ...
 class async_mtx_metadata:
     code: metadata_errors.async_mtx_metadata_error_codes
@@ -406,10 +408,12 @@ class mrx_metadata:
     def fragment_offset(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
     @property
-    def timeout(self) -> float:
-        ...
+    def timeout(self) -> float | None:
+        """
+        in seconds, None to use DEFAULT_TIMEOUT of the config. If there is a start time, it counts from there.
+        """
     @timeout.setter
-    def timeout(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def timeout(self, arg0: typing.SupportsFloat | typing.SupportsIndex | None) -> None:
         ...
 class channel_usage:
     """
@@ -596,11 +600,11 @@ class mtx_channel:
         ...
     def is_valid(self) -> bool:
         ...
-    def recv_async_message(self, message: async_mtx_metadata, timeout: typing.SupportsFloat | typing.SupportsIndex = 0.1) -> errors.error_code:
+    def recv_async_message(self, message: async_mtx_metadata, timeout: typing.SupportsFloat | typing.SupportsIndex | None = None) -> errors.error_code:
         """
-        recv_async_message(message: mantis.async_mtx_metadata, timeout: float = 0.1) -> errors.error_code
+        recv_async_message(message: mantis.async_mtx_metadata, timeout: float | None = None) -> errors.error_code
         
-        Returns TIMEOUT if there was no message.
+        Returns TIMEOUT if there was no message. Without a timeout (in seconds) DEFAULT_TIMEOUT of the config is used.
         """
     def send(self, buffer: collections.abc.Buffer, metadata: mtx_metadata) -> int:
         """
@@ -752,9 +756,9 @@ class mpipe:
         """
         Receive into an array of shape (rx channels, samples). Returns number of samples received by each channel.
         """
-    def recv_async_message(self, message: async_mtx_metadata, timeout: typing.SupportsFloat | typing.SupportsIndex = 0.1) -> errors.error_code:
+    def recv_async_message(self, message: async_mtx_metadata, timeout: typing.SupportsFloat | typing.SupportsIndex | None = None) -> errors.error_code:
         """
-        Returns TIMEOUT if there was no message.
+        Returns TIMEOUT if there was no message. Without a timeout (in seconds) DEFAULT_TIMEOUT of the config is used.
         """
     def send(self, buffer: collections.abc.Buffer, metadata: mtx_metadata) -> int:
         """

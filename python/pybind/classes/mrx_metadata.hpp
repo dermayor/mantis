@@ -12,7 +12,9 @@ void bind_rx_metadata(py::module_& m) {
     py_mrx_metadata
         .def(py::init<>())
         // Basic fields
-        .def_readwrite("timeout", &mantis::go::mrx_metadata::timeout)
+        .def_readwrite("timeout", &mantis::go::mrx_metadata::timeout,
+                       "in seconds, None to use DEFAULT_TIMEOUT of the config. If there is a start time, it counts "
+                       "from there.")
         .def_readwrite("start_of_burst", &mantis::go::mrx_metadata::start_of_burst)
         .def_readwrite("end_of_burst", &mantis::go::mrx_metadata::end_of_burst)
         .def_readwrite("more_fragments", &mantis::go::mrx_metadata::more_fragments)

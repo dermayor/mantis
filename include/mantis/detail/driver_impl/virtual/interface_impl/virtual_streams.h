@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mantis/config.h>
 #include <mantis/detail/driver_impl/virtual/interface_impl/virtual_rx_channel.h>
 #include <mantis/detail/driver_impl/virtual/interface_impl/virtual_tx_channel.h>
 #include <mantis/lib/driver_specific/interfaces/i_stream_factory.h>
@@ -32,6 +33,8 @@ namespace mantis::driver_impl::virtual_i {
 
         std::vector<source> sources;
         rx_schedule schedule;
+        //! for metadata without a timeout. A copy, since the config may change while streaming, and isn't thread safe
+        const double default_timeout{config::DEFAULT_TIMEOUT};
     };
 
     /**
@@ -59,6 +62,8 @@ namespace mantis::driver_impl::virtual_i {
 
         std::vector<sink> sinks;
         async_message_queue messages;
+        //! for metadata without a timeout. A copy, since the config may change while streaming, and isn't thread safe
+        const double default_timeout{config::DEFAULT_TIMEOUT};
     };
 
     //! streams of virtual SDRs. Dead channels are only marked as such, there is nothing to turn on

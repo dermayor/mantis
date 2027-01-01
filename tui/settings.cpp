@@ -17,6 +17,9 @@ namespace mantis::tui {
         setting make_setting(const char* name, int value) {
             return {.name = name, .type = setting::kind::INT, .text = std::to_string(value)};
         }
+        setting make_setting(const char* name, double value) { // the way json writes it: 0.1, and not 0.100000
+            return {.name = name, .type = setting::kind::DOUBLE, .text = nlohmann::json(value).dump()};
+        }
         setting make_setting(const char* name, const std::string& value) {
             return {.name = name, .type = setting::kind::STRING, .text = value};
         }
@@ -60,6 +63,13 @@ namespace mantis::tui {
                 data[value.name] = value.flag;
             } else if (value.type == setting::kind::STRING) {
                 data[value.name] = value.text;
+            } else if (value.type == setting::kind::DOUBLE) {
+                // not from_chars, as the standard library of macOS doesn't have it for doubles
+                const auto number = nlohmann::ordered_json::parse(value.text, nullptr, false);
+                if (!number.is_number()) {
+                    throw mantis::runtime_error(value.name + " must be a number");
+                }
+                data[value.name] = number;
             } else {
                 int number{};
                 const char* end = value.text.data() + value.text.size();

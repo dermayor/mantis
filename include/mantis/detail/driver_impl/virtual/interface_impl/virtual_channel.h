@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <iostream>
-#include <limits>
+#include <mantis/config.h>
 #include <mantis/detail/driver_impl/virtual/params/virtual_transceiver_properties.h>
 #include <mantis/detail/utilities/exceptions.h>
 #include <mantis/detail/utilities/time_utils.h>
@@ -38,36 +38,33 @@ namespace mantis::driver_impl::virtual_i {
     enum class wait_result {
         ON_TIME, //!< it is time, or there was nothing to wait for
         LATE,    //!< the time had already passed
-        TIMEOUT, //!< the time is still ahead
+        STOPPED, //!< streaming was stopped before it was time
     };
 
-    /**
-     * @brief wait for the given time, if there is one
-     * @param max_wait give up after this many seconds
-     */
-    inline wait_result wait_until(const std::optional<time_tag>& time,
-                                  double max_wait = std::numeric_limits<double>::infinity()) {
-        if (!time.has_value()) {
-            return wait_result::ON_TIME;
-        }
-
-        const double seconds_left = (*time - time_tag{UNIX_TIME_NOW}).get_real_secs();
+    //! seconds until the given system time, negative if it has passed. In that case "L" is printed, like uhd does
+    inline double seconds_until(time_tag time) {
+        const double seconds_left = (time - time_tag{UNIX_TIME_NOW}).get_real_secs();
         if (seconds_left < 0) {
             std::cerr << "L" << std::flush;
-            return wait_result::LATE;
         }
-
-        std::this_thread::sleep_for(std::chrono::duration<double>(std::min(seconds_left, max_wait)));
-        return seconds_left > max_wait ? wait_result::TIMEOUT : wait_result::ON_TIME;
+        return seconds_left;
     }
 
     /**
-     * @brief if the metadata of a send has a time spec, wait for it. However long that takes: a real SDR accepts
-     * samples ahead of time and keeps them until then, so it doesn't time out either
-     * @return true if the time spec has already passed
+     * @brief if the metadata of a send or receive has a time spec, wait for it. However long that takes: the timeout
+     * only counts from there
+     * @return ON_TIME or LATE
      */
-    template <typename Metadata> bool wait_for_time_spec(const Metadata& metadata) {
-        return metadata.has_time_spec && wait_until(metadata.time_spec) == wait_result::LATE;
+    template <typename Metadata> wait_result wait_for_time_spec(const Metadata& metadata) {
+        if (!metadata.has_time_spec) {
+            return wait_result::ON_TIME;
+        }
+        const double seconds_left = seconds_until(metadata.time_spec);
+        if (seconds_left < 0) {
+            return wait_result::LATE;
+        }
+        std::this_thread::sleep_for(std::chrono::duration<double>(seconds_left));
+        return wait_result::ON_TIME;
     }
 
     //! update metadata after a receive. Late data is still delivered, but is marked as such
@@ -176,5 +173,8 @@ namespace mantis::driver_impl::virtual_i {
         }
 
         params::virtual_transceiver_properties properties;
+        //! for metadata without a timeout. A copy, since the config may change while streaming, and isn't thread safe.
+        //! Derived classes update it whenever the channel is taken
+        double default_timeout{config::DEFAULT_TIMEOUT};
     };
 } // namespace mantis::driver_impl::virtual_i

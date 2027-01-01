@@ -41,9 +41,9 @@ namespace mantis::interfaces {
          * @brief start receiving continuously. From now on receive() returns consecutive samples, with nothing lost in
          * between, and ignores the time spec of the metadata. Samples must be received as fast as they arrive,
          * otherwise the metadata code will be BUFFER_OVERFLOW
-         * @param start_time sdr time to start at, nullopt for as soon as possible. The timeout of the first receive
-         * must be long enough to get there. If it has already passed receive() fails with LATE, call stop() before
-         * trying again
+         * @param start_time sdr time to start at, nullopt for as soon as possible. The first receive waits for it, and
+         * its timeout only counts from there. stop() ends the wait. If the time has already passed receive() fails with
+         * LATE, call stop() before trying again
          * @return ALREADY_STREAMING if already started
          * @throw mantis::runtime_error if the channel is part of a pipe, use mpipe::start instead
          */

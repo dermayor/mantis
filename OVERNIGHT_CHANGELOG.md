@@ -378,8 +378,13 @@ On branch `review-fixes`.
 
 - **`init_all` succeeded without any SDR** when `FORCE_VIRTUAL` is on. It now returns `NO_SDRS_FOUND`, as it does for real ones,
   unless some are already connected. [T]
-- **A scheduled receive on a virtual SDR ignored its timeout**, and waited until its time no matter how long. It now returns 0
-  and `TIMEOUT`, and keeps the time, so calling it again continues to wait. Same for `start` with a time, and for pipes. [T]
-  - **Behavior change**: if the time is further away than `metadata.timeout` (0.1 s by default), use a longer timeout or call
-    it again. Waiting is now part of the timeout, instead of coming before it.
-  - Sends still wait for their time, as a real SDR accepts samples ahead of it.
+- **The timeout of a scheduled receive counts from its start time**, for channels and pipes, on virtual SDRs and USRPs. Before,
+  a virtual SDR waited for its time even after `stop`, and a USRP timed out if the start was further away than the timeout.
+  Same for the first receive after `start(time)`, and `stop` now ends that wait. [T] (USRP: only the fake one)
+  - **Behavior change**: on a USRP, a receive scheduled for later than its timeout now blocks until it is time, instead of
+    returning early with `TIMEOUT`.
+  - Scheduled sends didn't change. Virtual SDRs already wait first, and a USRP accepts samples ahead of their time.
+- **`DEFAULT_TIMEOUT`** in the config, 0.1 seconds unless changed. Used when the metadata has no timeout, and by
+  `recv_async_message` in python. [T]
+  - **API change**: `metadata.timeout` is now a `std::optional<double>` (`None` in python) which is empty until set. Setting it
+    works as before, but code which reads it has to handle it being empty.

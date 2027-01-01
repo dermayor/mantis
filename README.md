@@ -272,9 +272,8 @@ receives unless `--tx` is passed.
     the timeout in the metadata, so users must check how many samples were actually sent/received
   - UDP datagrams are up to 64000 bytes, or 9216 on macOS (its default limit)
   - If there is more than one channel in the same direction, channel_num is added to params.socket_params.port
-- Time is the system (unix) time. Scheduled sends/receives which are late print "L" but still go through. A receive
-  that is scheduled for later than its timeout returns 0 and `TIMEOUT`, and can be called again to keep waiting. A send waits
-  for its time, regardless of the timeout
+- Time is the system (unix) time. Scheduled sends/receives which are late print "L" but still go through. Both
+  wait for their time first, and the timeout counts from there
 
 ## DPDK
 
@@ -415,6 +414,20 @@ mistake in it is reported, and never overwritten.
 
 Examples in both c++ and python can be found in the examples dir
 
+## Timeouts
+
+`metadata.timeout` is how long a single send or receive may take, in seconds. If it isn't set, `DEFAULT_TIMEOUT` of the
+[config](#config-file) is used, as it was when the channel or pipe was opened. Once the time is up, the number of samples
+moved so far is returned.
+
+- **Scheduled receives**: the timeout counts from the start time, and not from the call. A receive that is scheduled for 5
+  seconds from now with a timeout of 1 gives up after 6 seconds. Same for the first receive after `start(time)`, where
+  `stop()` ends the wait early.
+- **Scheduled sends**: virtual SDRs do the same. A USRP accepts samples ahead of their time, so the timeout is only how long
+  to wait for space in its buffer.
+- The TUI, the app and the CLI use the default as well. They only notice that they should stop once a send or receive
+  returns, so a long default also makes stopping slow if there is no data.
+
 ## Config File
 
 Mantis has a JSON config file, mantis-config.json which installs to ~/.config/mantis/
@@ -444,6 +457,8 @@ Installing does not overwrite an existing config file
 - SOCKET_TYPE (int, 1 or 2): defines the socket type. 1 for TCP, 2 for UDP
 - USE_DPDK (bool, false by default): use [DPDK](#dpdk) for USRPs that support it. `use_dpdk` in the params of an SDR takes
   precedence
+- DEFAULT_TIMEOUT (float, 0.1 by default, must be positive): how long sending and receiving may take, in seconds. Used if
+  the metadata has no `timeout`, and by `recv_async_message` in python if it isn't given one. See [timeouts](#timeouts)
 - VIRTUAL_MSDRS (list of jsons): declare custom virtual sdrs. These will be created at device_manager startup. more
   details below
 

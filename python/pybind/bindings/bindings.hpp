@@ -70,8 +70,14 @@ inline void bind_mpipe(py::module_& m) {
             py::arg("buffer"), py::arg("metadata"),
             "Receive into an array of shape (rx channels, samples). Returns number of samples received by each "
             "channel.")
-        .def("recv_async_message", &mpipe::recv_async_message, py::arg("message"), py::arg("timeout") = 0.1, no_gil,
-             "Returns TIMEOUT if there was no message.")
+        .def(
+            "recv_async_message",
+            [](mpipe& self, mantis::go::async_mtx_metadata& message, std::optional<double> timeout) {
+                return self.recv_async_message(message, timeout.value_or(mantis::config::DEFAULT_TIMEOUT));
+            },
+            py::arg("message"), py::arg("timeout") = py::none(), no_gil,
+            "Returns TIMEOUT if there was no message. Without a timeout (in seconds) DEFAULT_TIMEOUT of the config is "
+            "used.")
         .def("start", &mpipe::start, py::arg("start_time") = py::none(), no_gil,
              "Receive continuously: from now on no samples are lost between calls to receive.")
         .def("stop", &mpipe::stop, no_gil, "Stop receiving continuously, dropping samples which weren't received yet.")

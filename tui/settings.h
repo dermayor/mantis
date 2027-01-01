@@ -10,7 +10,7 @@
 namespace mantis::tui {
     //! a single variable of the config file, in a form which can be edited
     struct setting {
-        enum class kind { BOOL, INT, STRING };
+        enum class kind { BOOL, INT, DOUBLE, STRING };
 
         std::string name;
         kind type;

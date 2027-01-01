@@ -80,7 +80,6 @@ TEST_CASE("scheduled rx") {
     char buff[8];
 
     go::mrx_metadata md;
-    md.timeout = 5; // has to be long enough to get there
     const auto target = channel.get_time_now() + 200ms;
     md.set_time_spec(target);
     channel.receive(buff, 4, 2, md);

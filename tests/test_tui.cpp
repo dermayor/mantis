@@ -168,10 +168,14 @@ TEST_CASE("tui settings") {
     CHECK(get("ALLOW_VIRTUAL").flag);
     CHECK(get("SOCKET_TYPE").text == "2");
 
+    CHECK(get("DEFAULT_TIMEOUT").text == "0.1");
+
+    get("DEFAULT_TIMEOUT").text = "0.25";
     get("SOCKET_TYPE").text = "1";
     get("BASE_FILENAME").text = "base \"quoted\"";
     save_settings(values, path);
     CHECK(config::SOCKET_TYPE == 1);
+    CHECK(config::DEFAULT_TIMEOUT == 0.25);
     const auto saved = nlohmann::ordered_json::parse(read_file(path));
     CHECK(saved["BASE_FILENAME"] == "base \"quoted\"");
     CHECK(saved["CUSTOM"].dump() == R"({"b":1,"a":2})"); // unknown fields are kept
@@ -182,7 +186,14 @@ TEST_CASE("tui settings") {
         get("SOCKET_TYPE").text = bad;
         CHECK_THROWS_AS(save_settings(values, path), mantis::runtime_error);
     }
+    get("SOCKET_TYPE").text = "1";
+    for (const char* bad : {"", "x", "0", "-1", "inf", "nan", "0.1s", "true"}) {
+        get("DEFAULT_TIMEOUT").text = bad;
+        CHECK_THROWS_AS(save_settings(values, path), mantis::runtime_error);
+    }
+    get("DEFAULT_TIMEOUT").text = "2"; // doesn't need a decimal point
     CHECK(read_file(path) == before);
+    CHECK(config::DEFAULT_TIMEOUT == 0.25);
     CHECK(config::SOCKET_TYPE == 1);
 
     get("SOCKET_TYPE").text = "2";

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <mantis/config.h>
 #include <mantis/lib/classes/time_tag.h>
+#include <optional>
 
 #ifdef M_UHD
 
@@ -31,7 +32,13 @@ namespace mantis::go {
          * it directly.
          */
         time_tag time_spec{0};
-        double timeout{0.1};
+        /**
+         * @brief how long a send may take, in seconds. If not set, DEFAULT_TIMEOUT of the config is used (as it was when
+         * the channel or pipe was opened)
+         * @note virtual SDRs wait for the time spec first, and count from there. A USRP accepts samples ahead of their
+         * time, so this is only how long to wait for space in its buffer
+         */
+        std::optional<double> timeout{};
 
         bool start_of_burst{false};
         bool end_of_burst{false};

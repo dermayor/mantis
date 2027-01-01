@@ -1,8 +1,10 @@
 #pragma once
 
 #include <atomic>
+#include <mantis/config.h>
 #include <mantis/lib/driver_specific/interfaces/i_stream_factory.h>
 #include <mutex>
+#include <optional>
 #include <uhd/usrp/multi_usrp.hpp>
 #include <vector>
 
@@ -27,16 +29,27 @@ namespace mantis::driver_impl::uhd_i {
 
         errors::error_code start(std::optional<time_tag> start_time) override;
 
-        //! waits for an ongoing receive to end
+        //! waits for an ongoing receive to end, unless that one still waits for the time given to start
         void stop() override;
 
       private:
+        //! when the samples of a command start arriving. The timeout of the first receive counts from there
+        struct first_sample {
+            double delay{0}; //!< in seconds from the command, if we were the ones to choose the time
+            std::optional<uhd::time_spec_t> time; //!< of the device, if the user chose it
+        };
+
         /**
          * @brief send a command which starts streaming. Several channels only stay aligned if they start at a set time,
          * so if there isn't one use the near future
-         * @return seconds until the samples start arriving, if we were the ones to choose the time
          */
-        double issue_start(uhd::stream_cmd_t cmd, std::optional<uhd::time_spec_t> time);
+        first_sample issue_start(uhd::stream_cmd_t cmd, std::optional<uhd::time_spec_t> time);
+
+        /**
+         * @brief wait until just before the given time, without blocking stop if streaming continuously
+         * @return seconds left, to be added to the timeout of uhd. nullopt if stop was called
+         */
+        std::optional<double> wait_for(const uhd::time_spec_t& time);
 
         uhd::usrp::multi_usrp::sptr source;
         std::vector<size_t> channels;
@@ -48,10 +61,12 @@ namespace mantis::driver_impl::uhd_i {
         //! makes receive let stop go first, as otherwise a thread receiving in a loop may never let go of the lock
         std::atomic<bool> stopping{false};
         bool streaming{false};
-        double start_delay{0};                // added to the timeout of the first receive
+        first_sample pending_start;           // of start, until the first receive
         std::vector<std::vector<char>> trash; // samples of dead channels
         //! buffers of the current receive, a member so that its memory is reused. Guarded by lock
         std::vector<void*> all_buffs;
+        //! for metadata without a timeout. A copy, since the config may change while streaming, and isn't thread safe
+        const double default_timeout{config::DEFAULT_TIMEOUT};
     };
 
     /**
@@ -85,6 +100,8 @@ namespace mantis::driver_impl::uhd_i {
         //! buffers of the current send, a member so that its memory is reused
         std::vector<const void*> all_buffs;
         std::vector<double> dead_gains; // from before they were dead, same order as dead
+        //! for metadata without a timeout. A copy, since the config may change while streaming, and isn't thread safe
+        const double default_timeout{config::DEFAULT_TIMEOUT};
     };
 
     //! creates streams of a single uhd device

@@ -23,7 +23,8 @@
     CONFIG_VAR(RECONNECTION_THREAD_SLEEP_TIME, int, 500)                                                               \
     CONFIG_VAR(CPU_SAMPLE_FORMAT, std::string, "fc32")                                                                 \
     CONFIG_VAR(OTW_SDR_FORMAT, std::string, "sc16")                                                                    \
-    CONFIG_VAR(USE_DPDK, bool, false)
+    CONFIG_VAR(USE_DPDK, bool, false)                                                                                  \
+    CONFIG_VAR(DEFAULT_TIMEOUT, double, 0.1)
 
 namespace mantis::config {
 

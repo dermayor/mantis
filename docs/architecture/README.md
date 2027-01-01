@@ -210,7 +210,8 @@ flowchart LR
 
 ## Virtual sockets
 
-Nothing blocks for longer than the metadata's `timeout`.
+Nothing blocks for longer than the metadata's `timeout` (`DEFAULT_TIMEOUT` of the config if it has none), which counts from
+the start time if there is one.
 
 ```mermaid
 stateDiagram-v2
