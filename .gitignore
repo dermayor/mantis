@@ -9,3 +9,6 @@ compile_commands.json
 html/
 latex/
 __pycache__/
+# generated here by versions before 0.1.0
+include/mantis/version.h
+include/mantis/build_info.h

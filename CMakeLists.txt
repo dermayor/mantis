@@ -218,8 +218,8 @@ else()
   # compiled once, for both the library and the tests. The latter can't link against it, as most of it is hidden
   add_library(mantis_objects OBJECT ${SOURCE_FILES})
   target_link_libraries(mantis_objects PUBLIC Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
-  target_include_directories(mantis_objects PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
-                                                   ${CMAKE_CURRENT_BINARY_DIR}/include)
+  target_include_directories(mantis_objects PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/include
+                                                   ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
   # big headers that most files use. Precompiled headers are included everywhere, which hides a missing #include: build
   # with -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON to find those, as CI does
@@ -240,11 +240,12 @@ target_link_libraries(
                 ${MANTIS_DRIVER_LIBS}
   PRIVATE ${MANTIS_DPDK_LIBS})
 
-# include dirs
+# include dirs. The build dir comes first everywhere, as versions before 0.1.0 generated version.h and build_info.h into
+# the source dir. If they are still there, they must not be used
 target_include_directories(
   mantis
-  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
          $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 # the headers are c++20
@@ -361,8 +362,8 @@ endmacro()
 if(MANTIS_TUI OR MANTIS_APP OR MANTIS_TESTS)
   add_library(mantis_engine OBJECT engine/files.cpp engine/missions.cpp engine/stream.cpp)
   target_link_libraries(mantis_engine PUBLIC Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
-  target_include_directories(mantis_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
-                                                   ${CMAKE_CURRENT_BINARY_DIR}/include)
+  target_include_directories(mantis_engine PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/include
+                                                   ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_precompile_headers(mantis_engine REUSE_FROM mantis_objects)
 endif()
 
@@ -370,8 +371,8 @@ endif()
 if(MANTIS_TUI OR MANTIS_TESTS)
   add_library(mantis_tui_core OBJECT tui/dpdk.cpp tui/settings.cpp)
   target_link_libraries(mantis_tui_core PUBLIC Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS})
-  target_include_directories(mantis_tui_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
-                                                     ${CMAKE_CURRENT_BINARY_DIR}/include)
+  target_include_directories(mantis_tui_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/include
+                                                     ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_precompile_headers(mantis_tui_core REUSE_FROM mantis_objects)
   mantis_set_script_dirs()
 endif()

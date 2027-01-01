@@ -21,8 +21,8 @@ add_executable(
   $<TARGET_OBJECTS:mantis_objects>)
 target_precompile_headers(mantis_tests REUSE_FROM mantis_objects)
 
-target_include_directories(mantis_tests PRIVATE ${PROJECT_SOURCE_DIR}/include
-                                                ${PROJECT_BINARY_DIR}/include)
+target_include_directories(mantis_tests PRIVATE ${PROJECT_BINARY_DIR}/include
+                                                ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(mantis_tests PRIVATE Catch2::Catch2WithMain Threads::Threads
                                            nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS} ${MANTIS_DPDK_LIBS})
 
@@ -50,8 +50,8 @@ if(UHD_FOUND)
   add_executable(mantis_allocation_tests test_uhd_allocations.cpp fake_uhd/fake_usrp.cpp
                                          $<TARGET_OBJECTS:mantis_objects>)
   target_precompile_headers(mantis_allocation_tests REUSE_FROM mantis_objects)
-  target_include_directories(mantis_allocation_tests PRIVATE ${PROJECT_SOURCE_DIR}/include
-                                                             ${PROJECT_BINARY_DIR}/include ${FAKE_UHD_DIR})
+  target_include_directories(mantis_allocation_tests PRIVATE ${PROJECT_BINARY_DIR}/include
+                                                             ${PROJECT_SOURCE_DIR}/include ${FAKE_UHD_DIR})
   target_link_libraries(mantis_allocation_tests PRIVATE Catch2::Catch2WithMain Threads::Threads
                         nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS} ${MANTIS_DPDK_LIBS})
   add_dependencies(mantis_allocation_tests fake_usrp_base)

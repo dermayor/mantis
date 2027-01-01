@@ -151,7 +151,9 @@ namespace fake {
         std::vector<std::string> get_gpio_src(const std::string& bank, size_t) override;
         void set_gpio_src(const std::string& bank, const std::vector<std::string>& src, size_t) override;
 
-        uhd::gain_range_t get_tx_gain_range(const std::string&, size_t) override { return {-10, 80, 1}; }
+        uhd::gain_range_t get_tx_gain_range(const std::string&, size_t) override {
+            return uhd::gain_range_t(-10, 80, 1); // not {}, which newer versions of UHD take as a list of gains
+        }
 
       private:
         //! throw if uhd wouldn't allow the streamer that was just created, or if its channels are already being

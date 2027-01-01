@@ -366,3 +366,8 @@ doesn't use pins yet.
 
 - **macOS with UHD**: `mantis --drivers_list` printed the path of the UHD library instead of `uhd`. The names of the drivers are
   now in `MANTIS_ACTIVE_DRIVERS`, apart from the libraries to link. The CI job for macOS with UHD checks this.
+- **Tests with UHD 4.11**, which is what Homebrew installs: two failed, as the gain range of the fake USRP was written in a way
+  that newer versions of UHD understand differently. Only the fake was wrong, the driver is the same.
+- **Wrong version after building an older one**: before 0.1.0, cmake wrote `version.h` and `build_info.h` into `include/mantis`.
+  Git ignored them, so they stayed after switching branches, and were used instead of the new ones. Mantis then said that it is
+  0.0.3, and listed the drivers of the old build. Those of the build folder now come first. Git ignores the old ones again.
