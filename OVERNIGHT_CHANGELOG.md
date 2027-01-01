@@ -371,3 +371,10 @@ doesn't use pins yet.
   0.0.3, and listed the drivers of the old build. Those of the build folder now come first. Git ignores the old ones again.
 - **Architecture docs** compared with the code, and corrected. The component diagram was from before the channel allocator,
   streams, GPIO, `engine`, the TUI and the app.
+
+## Fixes from the review of the pull request
+
+On branch `review-fixes`.
+
+- **`init_all` succeeded without any SDR** when `FORCE_VIRTUAL` is on. It now returns `NO_SDRS_FOUND`, as it does for real ones,
+  unless some are already connected. [T]

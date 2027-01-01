@@ -35,6 +35,7 @@ flowchart TD
     neg -- no --> dpdk{use_dpdk invalid?}
     dpdk -- yes --> inv
     dpdk -- no --> force{FORCE_VIRTUAL and<br/>ALLOW_VIRTUAL?}
+    force -- "yes, num = 0" --> all
     force -- yes --> virt[virtual_device_finder::init]
     force -- no --> uhd{built with UHD?}
     uhd -- no --> rest

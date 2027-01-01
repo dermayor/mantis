@@ -81,6 +81,17 @@ TEST_CASE("without virtual, there is nothing to init") {
     CHECK(find(params).empty());
 }
 
+TEST_CASE("init_all doesn't succeed without any sdr") {
+    temp_dir dir;
+    use_virtual(dir);
+    CHECK(init_all({}) == ec::NO_SDRS_FOUND); // there is no amount of virtual sdrs that could be meant
+    CHECK(get_connected().empty());
+
+    REQUIRE(init(1, {}) == ec::SUCCESS);
+    CHECK(init_all({}) == ec::SUCCESS); // same as with real ones: all that there are, are connected
+    CHECK(get_connected().size() == 1);
+}
+
 TEST_CASE("channels of the same sdr don't share files or ports") {
     temp_dir dir;
     use_virtual(dir);

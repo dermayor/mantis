@@ -32,7 +32,9 @@ namespace mantis {
      * @brief init and initialize all supported SDRs connected to the system.
      * @param msdr_params parameters to use for finding and initializing the
      * SDRs.
+     * @note never creates virtual SDRs, as there is no telling how many. Use init for those
      * @return error_code::SUCCESS if the operation was successful
+     * @return error_code::NO_SDRS_FOUND if there are none, and none were connected before
      */
     mantis::errors::error_code MANTIS_API init_all(params::msdr_params msdr_params);
 
