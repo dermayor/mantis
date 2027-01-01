@@ -1,28 +1,9 @@
 #include "mantis/detail/driver_impl/virtual/interface_impl/virtual_streams.h"
 #include "mantis/detail/utilities/exceptions.h"
 #include <algorithm>
-#include <chrono>
 #include <cstring>
 
 namespace {
-    using clock = std::chrono::steady_clock;
-    constexpr double MAX_TIMEOUT_S = 3600.0 * 24;
-
-    //! channels are used one after the other, but the timeout is common to all of them
-    class deadline {
-      public:
-        explicit deadline(double timeout)
-            : end(clock::now() + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(
-                                     timeout > 0 ? std::min(timeout, MAX_TIMEOUT_S) : 0.0))) {}
-
-        [[nodiscard]] double left() const {
-            return std::max(0.0, std::chrono::duration<double>(this->end - clock::now()).count());
-        }
-
-      private:
-        clock::time_point end;
-    };
-
     template <typename Virtual, typename ChannelSptr> std::shared_ptr<Virtual> to_virtual(const ChannelSptr& channel) {
         auto virtual_channel = std::dynamic_pointer_cast<Virtual>(channel);
         if (virtual_channel == nullptr) {
@@ -41,8 +22,11 @@ mantis::driver_impl::virtual_i::virtual_rx_stream::virtual_rx_stream(
 
 size_t mantis::driver_impl::virtual_i::virtual_rx_stream::receive(const std::vector<char*>& buffs, size_t sample_size,
                                                                   size_t num_samples, go::mrx_metadata& rx_metadata) {
-    const bool late = wait_until(this->schedule.next(rx_metadata));
     const deadline end(rx_metadata.timeout);
+    const auto waited = this->schedule.wait(rx_metadata, end.left());
+    if (waited == wait_result::TIMEOUT) {
+        return 0;
+    }
 
     std::vector<size_t> received;
     for (size_t i = 0; i < this->sources.size(); i++) {
@@ -63,7 +47,7 @@ size_t mantis::driver_impl::virtual_i::virtual_rx_stream::receive(const std::vec
         auto& pending = this->sources[i].pending;
         pending.insert(pending.begin(), buffs[i] + common * sample_size, buffs[i] + received[i] * sample_size);
     }
-    finish_receive(rx_metadata, late, common == num_samples);
+    finish_receive(rx_metadata, waited == wait_result::LATE, common == num_samples);
     return common;
 }
 

@@ -9,6 +9,7 @@
 
 using namespace mantis;
 using ec = errors::error_code;
+using rx_code = metadata_errors::mrx_metadata_error_codes;
 using usage = channel_usage;
 using usages = std::vector<channel_usage>;
 
@@ -289,6 +290,59 @@ TEST_CASE("continuous receive starts on time") {
     rx->stop();
     rx->stop();
     CHECK(rx->start() == ec::SUCCESS);
+}
+
+TEST_CASE("scheduled receive doesn't wait for longer than its timeout") {
+    temp_dir dir;
+    use_virtual(dir);
+    const auto params = init_sdr(dir, "x300");
+    write_file(dir / "sdr_rx_channel_0", std::string(80, 'a'));
+    write_file(dir / "sdr_rx_channel_1", std::string(80, 'b'));
+    char data[2][8]{};
+
+    // the same has to work for channels and pipes
+    const auto check = [&](auto& rx, const auto& now, const auto& receive) {
+        const auto start = now() + std::chrono::milliseconds(1500);
+        go::mrx_metadata md;
+        md.timeout = 0.05;
+        md.set_time_spec(start);
+        CHECK(receive(md) == 0);
+        CHECK(now() < start);
+        CHECK(md.code == rx_code::TIMEOUT);
+        CHECK(md.has_time_spec); // still has to wait for it when called again
+        md.timeout = 5;
+        CHECK(receive(md) == 1);
+        CHECK(now() >= start);
+        CHECK(md.code == rx_code::NO_ERROR);
+
+        const auto next_start = now() + std::chrono::milliseconds(1500);
+        REQUIRE(rx.start(next_start) == ec::SUCCESS);
+        md = {};
+        md.timeout = 0.05;
+        CHECK(receive(md) == 0);
+        CHECK(now() < next_start);
+        CHECK(md.code == rx_code::TIMEOUT);
+        md.timeout = 5;
+        CHECK(receive(md) == 1);
+        CHECK(now() >= next_start);
+        rx.stop();
+    };
+
+    SECTION("channel") {
+        const auto rx = get_rx_channel(params, 0).second;
+        REQUIRE(rx != nullptr);
+        check(*rx, [&]() { return rx->get_time_now(); }, [&](auto& md) { return rx->receive(data[0], 8, 1, md); });
+    }
+    SECTION("pipe") {
+        params::pipe_init_params pipe_params;
+        pipe_params.source_params = params;
+        pipe_params.rx_chan_num = 2;
+        const auto pipe = open_pipe(pipe_params).second;
+        REQUIRE(pipe != nullptr);
+        check(
+            *pipe, [&]() { return pipe->get_rx_channels().front()->get_time_now(); },
+            [&](auto& md) { return pipe->receive({data[0], data[1]}, 8, 1, md); });
+    }
 }
 
 TEST_CASE("channels are taken and released from many threads") {

@@ -272,7 +272,9 @@ receives unless `--tx` is passed.
     the timeout in the metadata, so users must check how many samples were actually sent/received
   - UDP datagrams are up to 64000 bytes, or 9216 on macOS (its default limit)
   - If there is more than one channel in the same direction, channel_num is added to params.socket_params.port
-- Time is the system (unix) time. Scheduled sends/receives which are late print "L" but still go through
+- Time is the system (unix) time. Scheduled sends/receives which are late print "L" but still go through. A receive
+  that is scheduled for later than its timeout returns 0 and `TIMEOUT`, and can be called again to keep waiting. A send waits
+  for its time, regardless of the timeout
 
 ## DPDK
 

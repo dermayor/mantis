@@ -378,3 +378,8 @@ On branch `review-fixes`.
 
 - **`init_all` succeeded without any SDR** when `FORCE_VIRTUAL` is on. It now returns `NO_SDRS_FOUND`, as it does for real ones,
   unless some are already connected. [T]
+- **A scheduled receive on a virtual SDR ignored its timeout**, and waited until its time no matter how long. It now returns 0
+  and `TIMEOUT`, and keeps the time, so calling it again continues to wait. Same for `start` with a time, and for pipes. [T]
+  - **Behavior change**: if the time is further away than `metadata.timeout` (0.1 s by default), use a longer timeout or call
+    it again. Waiting is now part of the timeout, instead of coming before it.
+  - Sends still wait for their time, as a real SDR accepts samples ahead of it.

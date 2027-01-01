@@ -17,15 +17,17 @@ namespace mantis::driver_impl::virtual_i {
         void stop();
 
         /**
-         * @brief when the current receive should begin, nullopt for right away
-         * @param metadata its time spec is ignored if streaming continuously
+         * @brief wait until the current receive should begin
+         * @param metadata its time spec is ignored if streaming continuously. In case of a TIMEOUT only the code is
+         * changed, so that receiving again keeps waiting for the same time
+         * @param max_wait give up after this many seconds
          */
-        std::optional<time_tag> next(const go::mrx_metadata& metadata);
+        wait_result wait(go::mrx_metadata& metadata, double max_wait);
 
       private:
         std::mutex lock;
         bool streaming{false};
-        std::optional<time_tag> start_time; // until the first receive
+        std::optional<time_tag> start_time; // until a receive gets there
     };
 
     /**

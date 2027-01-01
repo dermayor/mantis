@@ -1,6 +1,9 @@
 #pragma once
 
+#include <algorithm>
+#include <chrono>
 #include <iostream>
+#include <limits>
 #include <mantis/detail/driver_impl/virtual/params/virtual_transceiver_properties.h>
 #include <mantis/detail/utilities/exceptions.h>
 #include <mantis/detail/utilities/time_utils.h>
@@ -11,31 +14,60 @@
 #include <thread>
 
 namespace mantis::driver_impl::virtual_i {
+    //! channels and waits come one after the other, but the timeout is common to all of them
+    class deadline {
+      public:
+        //! @param timeout in seconds. Anything that isn't positive (or a number) has already passed
+        explicit deadline(double timeout)
+            : end(clock::now() + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(
+                                     timeout > 0 ? std::min(timeout, MAX_TIMEOUT_S) : 0.0))) {}
+
+        //! seconds left, never negative
+        [[nodiscard]] double left() const {
+            return std::max(0.0, std::chrono::duration<double>(this->end - clock::now()).count());
+        }
+
+      private:
+        using clock = std::chrono::steady_clock;
+        static constexpr double MAX_TIMEOUT_S = 3600.0 * 24;
+
+        clock::time_point end;
+    };
+
+    //! how waiting for a scheduled time ended
+    enum class wait_result {
+        ON_TIME, //!< it is time, or there was nothing to wait for
+        LATE,    //!< the time had already passed
+        TIMEOUT, //!< the time is still ahead
+    };
+
     /**
      * @brief wait for the given time, if there is one
-     * @return true if it has already passed
+     * @param max_wait give up after this many seconds
      */
-    inline bool wait_until(const std::optional<time_tag>& time) {
+    inline wait_result wait_until(const std::optional<time_tag>& time,
+                                  double max_wait = std::numeric_limits<double>::infinity()) {
         if (!time.has_value()) {
-            return false;
+            return wait_result::ON_TIME;
         }
 
         const double seconds_left = (*time - time_tag{UNIX_TIME_NOW}).get_real_secs();
         if (seconds_left < 0) {
             std::cerr << "L" << std::flush;
-            return true;
+            return wait_result::LATE;
         }
 
-        std::this_thread::sleep_for(std::chrono::duration<double>(seconds_left));
-        return false;
+        std::this_thread::sleep_for(std::chrono::duration<double>(std::min(seconds_left, max_wait)));
+        return seconds_left > max_wait ? wait_result::TIMEOUT : wait_result::ON_TIME;
     }
 
     /**
-     * @brief if the metadata has a time spec, wait for it
+     * @brief if the metadata of a send has a time spec, wait for it. However long that takes: a real SDR accepts
+     * samples ahead of time and keeps them until then, so it doesn't time out either
      * @return true if the time spec has already passed
      */
     template <typename Metadata> bool wait_for_time_spec(const Metadata& metadata) {
-        return metadata.has_time_spec && wait_until(metadata.time_spec);
+        return metadata.has_time_spec && wait_until(metadata.time_spec) == wait_result::LATE;
     }
 
     //! update metadata after a receive. Late data is still delivered, but is marked as such
