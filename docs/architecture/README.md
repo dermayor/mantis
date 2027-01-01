@@ -13,6 +13,17 @@ GitLab and GitHub render on their own.
 
 ![channel classes](channel_classes.svg)
 
+A UHD channel streams using the stream it was given, and a virtual one on its own. Pipes always stream using an `i_tx_stream`
+and an `i_rx_stream`, which the driver makes for all of their channels at once:
+
+```mermaid
+flowchart BT
+    uf[uhd_stream_factory] --> f["«interface» i_stream_factory<br/>make_tx_stream / make_rx_stream"]
+    vf[virtual_stream_factory] --> f
+    us["uhd_tx_stream / uhd_rx_stream<br/>a single UHD streamer"] --> s["«interface» i_tx_stream / i_rx_stream"]
+    vs["virtual_tx_stream / virtual_rx_stream<br/>reads / writes each channel"] --> s
+```
+
 ## Initialization
 
 `device_manager::init(num, params)`. Everything below happens while holding `device_manager::lock`.
@@ -21,7 +32,9 @@ GitLab and GitHub render on their own.
 flowchart TD
     start([init num, params]) --> neg{num < 0?}
     neg -- yes --> inv[INVALID_ARGUMENT]
-    neg -- no --> force{FORCE_VIRTUAL and<br/>ALLOW_VIRTUAL?}
+    neg -- no --> dpdk{use_dpdk invalid?}
+    dpdk -- yes --> inv
+    dpdk -- no --> force{FORCE_VIRTUAL and<br/>ALLOW_VIRTUAL?}
     force -- yes --> virt[virtual_device_finder::init]
     force -- no --> uhd{built with UHD?}
     uhd -- no --> rest
@@ -77,7 +90,7 @@ flowchart TD
     d -- FILE --> file
     d -- SOCKET --> sock
     file --> fn["filename as is. With several channels in the same direction:<br/>name_tx_channel_N.ext. Default: BASE_FILENAME_tx_channel_N_init_M"]
-    sock --> pn["port as is. With several channels in the same direction: port + N.<br/>Default: next one after DEFAULT_VIRTUAL_PORT"]
+    sock --> pn["port as is. With several channels in the same direction: port + N.<br/>Default: DEFAULT_VIRTUAL_PORT, then one more for each channel"]
 ```
 
 Channels from `VIRTUAL_MSDRS` use their own `MODE` instead, falling back to the default mode.
@@ -127,12 +140,14 @@ flowchart TD
     pick -- yes --> lo{"shares an LO with a<br/>channel in use? (b200)"}
     lo -- yes --> shared[SHARED_LO_IN_USE]
     lo -- no --> three{"3 channels in total? (b200)"}
-    three -- no --> make
+    three -- no --> mcr
     three -- yes --> partner{can the 4th join<br/>our stream?}
     partner -- no --> layout[UNSUPPORTED_CHANNEL_LAYOUT]
-    partner -- yes --> dead[mark it DEAD] --> make[create one stream per direction]
+    partner -- yes --> dead[use it as a DEAD channel] --> mcr{"2 channels in a direction, with a<br/>master clock over 30.72 MHz? (b200)"}
+    mcr -- yes --> badmcr[INVALID_MCR]
+    mcr -- no --> make[create one stream per direction]
     make -- "driver exception" --> fail[STREAM_FAILURE]
-    make --> lease[["channel_lease<br/>owns streams, marks channels SINGLE / PIPE"]]
+    make --> lease[["channel_lease<br/>owns streams and msdr_control,<br/>marks channels SINGLE / PIPE / DEAD"]]
     lease -- "last channel or pipe dropped" --> free[streams closed, channels FREE]
 ```
 
@@ -200,7 +215,7 @@ Nothing blocks for longer than the metadata's `timeout`.
 stateDiagram-v2
     state "tx (client)" as tx {
         [*] --> Disconnected
-        Disconnected --> Connected: constructor (tries once), or send()
+        Disconnected --> Connected: constructor (tries for 0.1 s), or send()
         Connected --> Disconnected: send failed
     }
     state "rx (server)" as rx {
@@ -212,7 +227,8 @@ stateDiagram-v2
 
 ## Terminal UI
 
-`mantis-tui` uses `engine/` (streaming, also used by the desktop app), the public API, `config_io.h` and `prints.h`. The UI thread never waits for a device.
+`mantis-tui` uses `engine/` (streaming, also used by the desktop app), the public API, and a few internal utilities such as
+`config_io.h` and `prints.h`. The UI thread never waits for a device.
 
 ```mermaid
 flowchart LR
@@ -221,11 +237,14 @@ flowchart LR
     end
     subgraph background [background threads]
         scan["scan()"]
+        check["check_dpdk(), dpdk.cpp"]
         stream["stream::run()"]
         stderr[stderr_capture]
     end
     app -- "start_scan / finish_scan" --> scan
     app -- "start / request_stop / get_stats" --> stream
+    app -- "DPDK page" --> check
+    check --> script[configure_dpdk.sh --list]
     app --> settings[settings.cpp] --> json[("config file")]
     settings -- apply_config --> config["config:: variables"]
     scan -- config_lock --> config

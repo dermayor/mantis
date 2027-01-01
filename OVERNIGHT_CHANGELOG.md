@@ -369,3 +369,5 @@ doesn't use pins yet.
 - **Wrong version after building an older one**: before 0.1.0, cmake wrote `version.h` and `build_info.h` into `include/mantis`.
   Git ignored them, so they stayed after switching branches, and were used instead of the new ones. Mantis then said that it is
   0.0.3, and listed the drivers of the old build. Those of the build folder now come first. Git ignores the old ones again.
+- **Architecture docs** compared with the code, and corrected. The component diagram was from before the channel allocator,
+  streams, GPIO, `engine`, the TUI and the app.
