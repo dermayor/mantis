@@ -388,3 +388,5 @@ On branch `review-fixes`.
   `recv_async_message` in python. [T]
   - **API change**: `metadata.timeout` is now a `std::optional<double>` (`None` in python) which is empty until set. Setting it
     works as before, but code which reads it has to handle it being empty.
+- **Examples for pipes**, `pipe_simple` and `pipe_scheduled`, in C++ and python. They run on a virtual SDR unless given the args of
+  a real one. [T] (virtual SDRs only)

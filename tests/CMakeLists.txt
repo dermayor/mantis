@@ -64,7 +64,8 @@ if(UHD_FOUND)
     add_dependencies(fake_usrp fake_usrp_base)
     add_test(NAME uhd_binaries
              COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test_uhd_binaries.sh $<TARGET_FILE:mantis_bin>
-                     $<TARGET_FILE:fake_usrp> $<$<BOOL:${COMPILE_EXAMPLES}>:$<TARGET_FILE:multi_channel_check>>)
+                     $<TARGET_FILE:fake_usrp> $<$<BOOL:${COMPILE_EXAMPLES}>:$<TARGET_FILE:multi_channel_check>>
+                     $<$<BOOL:${COMPILE_EXAMPLES}>:$<TARGET_FILE:pipe_scheduled>>)
     set_tests_properties(uhd_binaries PROPERTIES TIMEOUT 120)
   endif()
 endif()
@@ -111,4 +112,18 @@ if(PyMantisEnabled)
   add_test(NAME python COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s
                                ${CMAKE_CURRENT_SOURCE_DIR}/python)
   set_tests_properties(python PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/python" TIMEOUT 120)
+  add_test(NAME python_examples
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_examples.py
+                   ${PROJECT_SOURCE_DIR}/examples/python/pipe_simple.py
+                   ${PROJECT_SOURCE_DIR}/examples/python/pipe_scheduled.py)
+  set_tests_properties(
+    python_examples PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/python" TIMEOUT 120
+                               SKIP_RETURN_CODE 77)
+endif()
+
+if(COMPILE_EXAMPLES)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME cpp_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_examples.py
+                                     $<TARGET_FILE:pipe_simple> $<TARGET_FILE:pipe_scheduled>)
+  set_tests_properties(cpp_examples PROPERTIES TIMEOUT 120)
 endif()

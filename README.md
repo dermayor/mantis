@@ -412,7 +412,15 @@ mistake in it is reported, and never overwritten.
 
 ## Examples
 
-Examples in both c++ and python can be found in the examples dir
+Examples in both c++ and python can be found in the examples dir. The python ones need numpy.
+
+For [pipes](#channels-and-pipes) there are two in each language. Without arguments they use a virtual SDR that receives what it
+sends, so they work without a radio, but need `ALLOW_VIRTUAL` in the [config](#config-file). Pass the args of a real SDR to
+use that instead, and note that they transmit. The warnings about not being able to connect are harmless: the sockets of the
+virtual SDR only find each other once it receives.
+
+- `pipe_simple`: open a pipe with 2 tx and 2 rx channels, send a block, and receive one
+- `pipe_scheduled`: send and receive at the same time, starting at a set time, with a different tone on each channel
 
 ## Timeouts
 
