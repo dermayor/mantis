@@ -54,7 +54,7 @@ namespace mantis::go {
 
         /**
          * @brief Helper to set time spec and has time spec
-         * @param _time_spec: unix time in microseconds to send samples at.\n
+         * @param _time_spec: time of the SDR to send samples at.\n
          * It is recommended you set the timespec relative to the channel's current
          * time
          */

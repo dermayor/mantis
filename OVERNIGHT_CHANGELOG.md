@@ -390,3 +390,8 @@ On branch `review-fixes`.
     works as before, but code which reads it has to handle it being empty.
 - **Examples for pipes**, `pipe_simple` and `pipe_scheduled`, in C++ and python. They run on a virtual SDR unless given the args of
   a real one. [T] (virtual SDRs only)
+- **A page for every class** in `docs/classes`, linked with each other. Their C++ and python code is run by the tests, which also
+  check all links, and that no class is missing. [T] (virtual SDRs only. The pages about USRPs were compared with the code)
+- Wrong comments in headers corrected: `get_tx_channel` / `get_rx_channel` go on to the next matching SDR if the first one
+  can't provide the channel, `mtx_metadata::set_time_spec` takes the time of the SDR, and what happens without a master clock
+  rate on the X300.

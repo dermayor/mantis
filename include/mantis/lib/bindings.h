@@ -42,9 +42,8 @@ namespace mantis {
      * @brief get a mtx_channel matching the given msdr_params and channel_num.
      * @param msdr_params parameters used to init the relevant SDR
      * @param channel_num the desired tx channel number of the relevant SDR
-     * @note the function will attempt to get a tx channel from the FIRST SDR
-     * matching the given parameters. It is recommended users pass as many
-     * details as possible in the msdr_params
+     * @note uses the first SDR matching the given parameters that can provide the channel. It is recommended users
+     * pass as many details as possible in the msdr_params
      * @return error_code::SUCCESS and a mtx_channel::sptr if the operation was
      * successful
      * @return error_code::NO_SDRS_CONNECTED and a nullptr if no SDRs are
@@ -71,9 +70,8 @@ namespace mantis {
      * @brief get a mrx_channel matching the given msdr_params and channel_num.
      * @param msdr_params parameters used to init the relevant SDR
      * @param channel_num the desired rx channel number of the relevant SDR
-     * @note the function will attempt to get a rx channel from the FIRST SDR
-     * matching the given parameters. It is recommended users pass as many
-     * details as possible in the msdr_params
+     * @note uses the first SDR matching the given parameters that can provide the channel. It is recommended users
+     * pass as many details as possible in the msdr_params
      * @return error_code::SUCCESS and a mrx_channel::sptr if the operation was successful
      * @return error_code::NO_SDRS_CONNECTED and a nullptr if no SDRs are
      * connected

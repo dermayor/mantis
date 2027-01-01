@@ -5,8 +5,9 @@
 namespace mantis::supported_devices {
     /**
      * @brief make for the x400 series
-     * if no mcr is provided will use 250e6
-     * ensures mcr is either 250e6 or 245.76e6
+     * @note not used yet, as UHD calls their type x4xx: they are opened as unknown devices
+     * if no mcr is provided UHD uses its default
+     * otherwise, ensures mcr is either 250e6 or 245.76e6
      */
     class x400 : public interfaces::i_uhd_supported_device<x400> {
       public:

@@ -2,7 +2,8 @@
 
 SDR Driver Abstraction Library
 
-Architecture diagrams are found in [docs/architecture](docs/architecture/README.md)
+Architecture diagrams are found in [docs/architecture](docs/architecture/README.md), and a page for every class in
+[docs/classes](docs/classes/README.md): what it is for, how to use it, and what to watch out for
 
 ## Building
 

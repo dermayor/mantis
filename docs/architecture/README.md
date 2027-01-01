@@ -3,6 +3,8 @@
 The SVGs are rendered from the `.dot` files next to them (`dot -Tsvg x.dot -o x.svg`). The rest are mermaid, which
 GitLab and GitHub render on their own.
 
+Each class is described in detail in [docs/classes](../classes/README.md).
+
 ## Components
 
 ![components](components.svg)
