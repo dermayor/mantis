@@ -3,7 +3,8 @@
 Mantis is a C++20 SDR driver abstraction library with python bindings (pybind11) and a `mantis` CLI. Drivers: UHD (only
 if found at configure time) and "virtual" (files/sockets, always built).
 
-Diagrams: `docs/architecture/README.md`. Config options and virtual SDR behavior: `README.md`.
+Diagrams: `docs/architecture/README.md`. Every class in detail: `docs/classes/README.md`. Config options and virtual SDR
+behavior: `README.md`.
 
 ## Build and test
 
@@ -109,6 +110,8 @@ Always document generated code, in the same change that adds it:
   way. Don't restate the name.
 - Update `README.md` for anything users see, `docs/architecture` for new components or flows, and python docstrings and
   stubs for new bindings.
+- Every class has a page, or a part of one, in `docs/classes`. Update it when behavior changes. A new class needs a line in the
+  index there. `test_docs.py` checks that, as well as all links, and runs the code of the pages on virtual SDRs.
 
 ## Style
 

@@ -414,6 +414,14 @@ if(COMPILE_EXAMPLES)
   add_executable(multi_channel_check ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/multi_channel_check.cpp)
   list(APPEND EXAMPLES multi_channel_check)
   target_link_libraries(multi_channel_check PRIVATE mantis Boost::program_options)
+
+  add_executable(pipe_simple ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/pipe_simple.cpp)
+  list(APPEND EXAMPLES pipe_simple)
+  target_link_libraries(pipe_simple PRIVATE mantis)
+
+  add_executable(pipe_scheduled ${CMAKE_CURRENT_SOURCE_DIR}/examples/cpp/pipe_scheduled.cpp)
+  list(APPEND EXAMPLES pipe_scheduled)
+  target_link_libraries(pipe_scheduled PRIVATE mantis)
   
 endif()
 

@@ -64,7 +64,8 @@ if(UHD_FOUND)
     add_dependencies(fake_usrp fake_usrp_base)
     add_test(NAME uhd_binaries
              COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test_uhd_binaries.sh $<TARGET_FILE:mantis_bin>
-                     $<TARGET_FILE:fake_usrp> $<$<BOOL:${COMPILE_EXAMPLES}>:$<TARGET_FILE:multi_channel_check>>)
+                     $<TARGET_FILE:fake_usrp> $<$<BOOL:${COMPILE_EXAMPLES}>:$<TARGET_FILE:multi_channel_check>>
+                     $<$<BOOL:${COMPILE_EXAMPLES}>:$<TARGET_FILE:pipe_scheduled>>)
     set_tests_properties(uhd_binaries PROPERTIES TIMEOUT 120)
   endif()
 endif()
@@ -84,6 +85,26 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                                          ${PROJECT_SOURCE_DIR})
   set_tests_properties(cmake_dpdk_macos PROPERTIES TIMEOUT 60)
 endif()
+
+# the code in docs/classes. Uses the object files as well, since some of the pages are about internals
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(DOCS_DIR ${PROJECT_SOURCE_DIR}/docs/classes)
+set(DOCS_TEST ${CMAKE_CURRENT_SOURCE_DIR}/test_docs.py)
+file(GLOB DOCS_PAGES CONFIGURE_DEPENDS ${DOCS_DIR}/*.md)
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/docs_code.cpp
+  COMMAND ${Python3_EXECUTABLE} ${DOCS_TEST} generate ${DOCS_DIR} ${CMAKE_CURRENT_BINARY_DIR}/docs_code.cpp
+  DEPENDS ${DOCS_PAGES} ${DOCS_TEST})
+add_executable(mantis_docs_code ${CMAKE_CURRENT_BINARY_DIR}/docs_code.cpp $<TARGET_OBJECTS:mantis_engine>
+                                $<TARGET_OBJECTS:mantis_objects>)
+target_precompile_headers(mantis_docs_code REUSE_FROM mantis_objects)
+target_include_directories(mantis_docs_code PRIVATE ${PROJECT_BINARY_DIR}/include ${PROJECT_SOURCE_DIR}/include
+                                                    ${PROJECT_SOURCE_DIR})
+target_link_libraries(mantis_docs_code PRIVATE Threads::Threads nlohmann_json::nlohmann_json ${MANTIS_DRIVER_LIBS}
+                                               ${MANTIS_DPDK_LIBS})
+add_test(NAME docs_cpp COMMAND ${Python3_EXECUTABLE} ${DOCS_TEST} cpp ${DOCS_DIR} $<TARGET_FILE:mantis_docs_code>)
+add_test(NAME docs_links COMMAND ${Python3_EXECUTABLE} ${DOCS_TEST} links ${PROJECT_SOURCE_DIR})
+set_tests_properties(docs_cpp docs_links PROPERTIES TIMEOUT 120)
 
 if(MANTIS_TUI)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -111,4 +132,21 @@ if(PyMantisEnabled)
   add_test(NAME python COMMAND ${Python3_EXECUTABLE} -m unittest discover -v -s
                                ${CMAKE_CURRENT_SOURCE_DIR}/python)
   set_tests_properties(python PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/python" TIMEOUT 120)
+  add_test(NAME python_examples
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_examples.py
+                   ${PROJECT_SOURCE_DIR}/examples/python/pipe_simple.py
+                   ${PROJECT_SOURCE_DIR}/examples/python/pipe_scheduled.py)
+  set_tests_properties(
+    python_examples PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/python" TIMEOUT 120
+                               SKIP_RETURN_CODE 77)
+  add_test(NAME docs_python COMMAND ${Python3_EXECUTABLE} ${DOCS_TEST} python ${DOCS_DIR})
+  set_tests_properties(docs_python PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}/python" TIMEOUT 120
+                                              SKIP_RETURN_CODE 77)
+endif()
+
+if(COMPILE_EXAMPLES)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME cpp_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_examples.py
+                                     $<TARGET_FILE:pipe_simple> $<TARGET_FILE:pipe_scheduled>)
+  set_tests_properties(cpp_examples PROPERTIES TIMEOUT 120)
 endif()

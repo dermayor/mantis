@@ -8,6 +8,7 @@
 #include <mantis/config.h>
 #include <mantis/lib/classes/time_tag.h>
 #include <mantis/lib/errors/mrx_metadata_errors.h>
+#include <optional>
 
 #ifdef M_UHD
 
@@ -32,7 +33,13 @@ namespace mantis::go {
          * mrx_metdata in the next call. otherwise the system may try to perform a scheduled recv in the past.
          */
         time_tag time_spec{0};
-        double timeout{0.1};
+        /**
+         * @brief how long a receive may take, in seconds. If not set, DEFAULT_TIMEOUT of the config is used (as it was when
+         * the channel or pipe was opened)
+         * @note if the receive has to wait for a start time, whether from the time spec or from start(), this counts from
+         * that time and not from the call
+         */
+        std::optional<double> timeout{};
 
         size_t* eov_positions = nullptr;
 

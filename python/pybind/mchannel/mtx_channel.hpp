@@ -21,12 +21,14 @@ void bind_tx_channel(py::module_& m) {
 
         .def(
             "recv_async_message",
-            [](mantis::go::mtx_channel& self, mantis::go::async_mtx_metadata& msg, double timeout) {
+            [](mantis::go::mtx_channel& self, mantis::go::async_mtx_metadata& msg,
+               std::optional<double> timeout) {
                 py::gil_scoped_release release; // blocking
-                return self.recv_async_message(msg, timeout);
+                return self.recv_async_message(msg, timeout.value_or(mantis::config::DEFAULT_TIMEOUT));
             },
-            py::arg("message"), py::arg("timeout") = 0.1,
-            "recv_async_message(message: mantis.async_mtx_metadata, timeout: float = 0.1) -> "
-            "errors.error_code\n\nReturns TIMEOUT if there was no message.");
+            py::arg("message"), py::arg("timeout") = py::none(),
+            "recv_async_message(message: mantis.async_mtx_metadata, timeout: float | None = None) -> "
+            "errors.error_code\n\nReturns TIMEOUT if there was no message. Without a timeout (in seconds) "
+            "DEFAULT_TIMEOUT of the config is used.");
     bind_common_channel_methods(tx);
 }

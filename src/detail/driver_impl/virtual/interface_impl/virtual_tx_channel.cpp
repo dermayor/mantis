@@ -43,16 +43,24 @@ void mantis::driver_impl::virtual_i::async_message_queue::clear() {
     this->messages.clear();
 }
 
+void mantis::driver_impl::virtual_i::virtual_tx_channel::attach_stream(interfaces::i_tx_stream::sptr stream) {
+    this->messages.clear();
+    if (stream != nullptr) { // taken, and not released
+        this->default_timeout = config::DEFAULT_TIMEOUT;
+    }
+}
+
 size_t mantis::driver_impl::virtual_i::virtual_tx_channel::send(const char* data, size_t sample_size,
                                                                 size_t num_samples, go::mtx_metadata& tx_metadata) {
     using error_codes = metadata_errors::async_mtx_metadata_error_codes;
     this->validate_not_in_pipe();
 
-    if (wait_for_time_spec(tx_metadata)) {
+    if (wait_for_time_spec(tx_metadata) == wait_result::LATE) {
         this->messages.push(this->get_channel_num(), this->get_time_now(), error_codes::LATE);
     }
 
-    const size_t sent = this->write(data, sample_size, num_samples, tx_metadata.timeout);
+    const size_t sent =
+        this->write(data, sample_size, num_samples, tx_metadata.timeout.value_or(this->default_timeout));
 
     if (tx_metadata.end_of_burst && sent == num_samples) {
         this->messages.push(this->get_channel_num(), this->get_time_now(), error_codes::BURST_ACK);

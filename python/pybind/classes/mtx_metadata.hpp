@@ -12,7 +12,8 @@ void bind_tx_metadata(py::module_& m) {
     // 1. Bind mtx_metadata
     py::class_<mantis::go::mtx_metadata>(m, "mtx_metadata", py::dynamic_attr())
         .def(py::init<>())
-        .def_readwrite("timeout", &mantis::go::mtx_metadata::timeout)
+        .def_readwrite("timeout", &mantis::go::mtx_metadata::timeout,
+                       "in seconds, None to use DEFAULT_TIMEOUT of the config.")
         .def_readwrite("start_of_burst", &mantis::go::mtx_metadata::start_of_burst)
         .def_readwrite("end_of_burst", &mantis::go::mtx_metadata::end_of_burst)
 

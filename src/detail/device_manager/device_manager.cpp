@@ -106,6 +106,9 @@ mantis::errors::error_code mantis::device_manager::init_internal(int num, std::v
     size_t needed_sdrs = num; // 0 for as many as there are
 
     if (config::FORCE_VIRTUAL && config::ALLOW_VIRTUAL) {
+        if (num == 0) { // virtual sdrs only exist once they are asked for, so there are no others to connect to
+            return o_found_sdrs.empty() ? errors::error_code::NO_SDRS_FOUND : errors::error_code::SUCCESS;
+        }
         return virtual_device_finder::init(needed_sdrs, o_found_sdrs, msdr_params);
     }
 

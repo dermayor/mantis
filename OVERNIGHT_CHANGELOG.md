@@ -369,3 +369,29 @@ doesn't use pins yet.
 - **Wrong version after building an older one**: before 0.1.0, cmake wrote `version.h` and `build_info.h` into `include/mantis`.
   Git ignored them, so they stayed after switching branches, and were used instead of the new ones. Mantis then said that it is
   0.0.3, and listed the drivers of the old build. Those of the build folder now come first. Git ignores the old ones again.
+- **Architecture docs** compared with the code, and corrected. The component diagram was from before the channel allocator,
+  streams, GPIO, `engine`, the TUI and the app.
+
+## Fixes from the review of the pull request
+
+On branch `review-fixes`.
+
+- **`init_all` succeeded without any SDR** when `FORCE_VIRTUAL` is on. It now returns `NO_SDRS_FOUND`, as it does for real ones,
+  unless some are already connected. [T]
+- **The timeout of a scheduled receive counts from its start time**, for channels and pipes, on virtual SDRs and USRPs. Before,
+  a virtual SDR waited for its time even after `stop`, and a USRP timed out if the start was further away than the timeout.
+  Same for the first receive after `start(time)`, and `stop` now ends that wait. [T] (USRP: only the fake one)
+  - **Behavior change**: on a USRP, a receive scheduled for later than its timeout now blocks until it is time, instead of
+    returning early with `TIMEOUT`.
+  - Scheduled sends didn't change. Virtual SDRs already wait first, and a USRP accepts samples ahead of their time.
+- **`DEFAULT_TIMEOUT`** in the config, 0.1 seconds unless changed. Used when the metadata has no timeout, and by
+  `recv_async_message` in python. [T]
+  - **API change**: `metadata.timeout` is now a `std::optional<double>` (`None` in python) which is empty until set. Setting it
+    works as before, but code which reads it has to handle it being empty.
+- **Examples for pipes**, `pipe_simple` and `pipe_scheduled`, in C++ and python. They run on a virtual SDR unless given the args of
+  a real one. [T] (virtual SDRs only)
+- **A page for every class** in `docs/classes`, linked with each other. Their C++ and python code is run by the tests, which also
+  check all links, and that no class is missing. [T] (virtual SDRs only. The pages about USRPs were compared with the code)
+- Wrong comments in headers corrected: `get_tx_channel` / `get_rx_channel` go on to the next matching SDR if the first one
+  can't provide the channel, `mtx_metadata::set_time_spec` takes the time of the SDR, and what happens without a master clock
+  rate on the X300.

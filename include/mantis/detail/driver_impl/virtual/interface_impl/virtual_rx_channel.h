@@ -1,5 +1,6 @@
 #pragma once
 
+#include <condition_variable>
 #include <mantis/detail/driver_impl/virtual/interface_impl/virtual_channel.h>
 #include <mantis/lib/driver_specific/interfaces/i_rx_channel.h>
 #include <mutex>
@@ -14,18 +15,24 @@ namespace mantis::driver_impl::virtual_i {
       public:
         //! see i_rx_channel::start
         errors::error_code start(std::optional<time_tag> _start_time);
+
+        //! also ends a wait for the start time
         void stop();
 
         /**
-         * @brief when the current receive should begin, nullopt for right away
-         * @param metadata its time spec is ignored if streaming continuously
+         * @brief wait until the current receive should begin
+         * @param metadata its time spec is ignored if streaming continuously. If stopped its code is set to TIMEOUT
+         * @return STOPPED if stop was called while waiting for the time given to start, there is nothing to receive
+         * then
          */
-        std::optional<time_tag> next(const go::mrx_metadata& metadata);
+        wait_result wait(go::mrx_metadata& metadata);
 
       private:
         std::mutex lock;
+        std::condition_variable stopped;
+        size_t stop_count{0}; // tells a wait that it was stopped, even if streaming started again since
         bool streaming{false};
-        std::optional<time_tag> start_time; // until the first receive
+        std::optional<time_tag> start_time; // until a receive gets there
     };
 
     /**
@@ -45,7 +52,7 @@ namespace mantis::driver_impl::virtual_i {
         void stop() override;
 
         //! virtual channels don't need the stream, but whoever takes the channel next has to start over
-        void attach_stream(interfaces::i_rx_stream::sptr) override { this->schedule.stop(); }
+        void attach_stream(interfaces::i_rx_stream::sptr stream) override;
 
         /**
          * @brief actually receive samples. Intended for internal use, doesn't check who the channel belongs to

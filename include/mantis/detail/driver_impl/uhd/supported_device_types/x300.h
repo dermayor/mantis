@@ -9,8 +9,8 @@
 namespace mantis::supported_devices {
     /**
      * @brief make for the x300 series
-     * if no mcr is provided will use 200e6
-     * ensures mcr is either 200e6 or 184.32e6
+     * if no mcr is provided UHD uses its default
+     * otherwise, ensures mcr is either 200e6 or 184.32e6
      */
     class x300 : public interfaces::i_uhd_supported_device<x300> {
       public:

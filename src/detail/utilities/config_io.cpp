@@ -1,6 +1,7 @@
 #include "mantis/detail/utilities/config_io.h"
 #include "mantis/detail/utilities/exceptions.h"
 #include "mantis/detail/utilities/prints.h"
+#include <cmath>
 #include <cstdlib>
 #include <sys/socket.h>
 
@@ -49,6 +50,8 @@ namespace {
         require(parsed.MONITOR_THREAD_SLEEP_TIME > 0, "MONITOR_THREAD_SLEEP_TIME must be positive");
         require(parsed.CPU_SAMPLE_FORMAT == "fc32" || parsed.CPU_SAMPLE_FORMAT == "fc64",
                 "CPU_SAMPLE_FORMAT must be fc32 or fc64");
+        require(std::isfinite(parsed.DEFAULT_TIMEOUT) && parsed.DEFAULT_TIMEOUT > 0,
+                "DEFAULT_TIMEOUT must be a positive number of seconds");
         return parsed;
     }
 } // namespace

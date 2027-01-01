@@ -1,11 +1,12 @@
 #!/bin/bash
 # end to end tests of executables which use the uhd driver, on a fake usrp which is preloaded into them. Linux only
-# usage: test_uhd_binaries.sh <mantis> <fake usrp library> [multi_channel_check]
+# usage: test_uhd_binaries.sh <mantis> <fake usrp library> [multi_channel_check pipe_scheduled]
 set -eu
 
 BIN=$1
 export LD_PRELOAD=$2
 CHECK=${3:-}
+PIPE=${4:-}
 DIR=$(mktemp -d)
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$DIR"' EXIT
 
@@ -40,6 +41,10 @@ assert set(channels) == {1}
 PY
 
 "$BIN" -t -F "$DIR/rx" -c 1 --rate 5e6 || fail "tx"
+
+if [ -n "$PIPE" ]; then # without args, it would look for a virtual sdr
+  "$PIPE" "" || fail "pipe_scheduled"
+fi
 
 if [ -n "$CHECK" ]; then
   wait $b200 || { cat "$DIR/b200.log"; fail "multi_channel_check on a b200"; }

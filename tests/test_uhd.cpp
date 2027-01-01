@@ -119,6 +119,78 @@ TEST_CASE("uhd start in the past") {
     CHECK(rx->receive(buff.data(), buff.size(), md) == buff.size());
 }
 
+TEST_CASE("uhd timeout of a scheduled receive counts from its start") {
+    temp_dir dir;
+    init_fake(dir, "x300");
+    std::vector<sample> first(100), second(100);
+
+    // the same has to work for channels and pipes
+    const auto check = [&](auto& rx, const auto& now, const auto& receive) {
+        // the default timeout is shorter than the time until the start
+        auto start = now() + std::chrono::milliseconds(400);
+        go::mrx_metadata md;
+        md.set_time_spec(start);
+        CHECK(receive(md) == 100);
+        CHECK(md.code == rx_code::NO_ERROR);
+        CHECK(now() >= start);
+
+        start = now() + std::chrono::milliseconds(400);
+        REQUIRE(rx.start(start) == ec::SUCCESS);
+        for (size_t i = 0; i < 2; i++) { // only the first one has to wait
+            md = {};
+            CHECK(receive(md) == 100);
+            CHECK(md.code == rx_code::NO_ERROR);
+        }
+        CHECK(now() >= start);
+        rx.stop();
+
+        // stop doesn't have to wait for a start which is far away
+        REQUIRE(rx.start(now() + std::chrono::seconds(20)) == ec::SUCCESS);
+        const auto before = now();
+        std::thread stopper([&]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            rx.stop();
+        });
+        md = {};
+        CHECK(receive(md) == 0);
+        CHECK(md.code == rx_code::TIMEOUT);
+        stopper.join();
+        CHECK((now() - before).get_real_secs() < 10);
+
+        md = {};
+        CHECK(receive(md) == 100); // nothing is left of it
+    };
+
+    { // not sections, as the sdr can only be initialized once
+        const auto rx = get_rx_channel({}, 0).second;
+        REQUIRE(rx != nullptr);
+        check(*rx, [&]() { return rx->get_time_now(); }, [&](auto& md) { return rx->receive(first.data(), 100, md); });
+    }
+    {
+        const auto pipe = open(0, 2).second;
+        REQUIRE(pipe != nullptr);
+        check(
+            *pipe, [&]() { return pipe->get_rx_channels().front()->get_time_now(); },
+            [&](auto& md) { return pipe->receive<sample>({first.data(), second.data()}, 100, md); });
+    }
+}
+
+TEST_CASE("uhd default timeout") {
+    temp_dir dir;
+    init_fake(dir, "x300");
+    config::DEFAULT_TIMEOUT = 0.4; // used by what is opened from now on
+    const auto rx = get_rx_channel({}, 0).second;
+    REQUIRE(rx != nullptr);
+    rx->set_rate(1e6);
+    std::vector<sample> buff(300'000); // takes 0.3 s
+    go::mrx_metadata md;
+    CHECK(rx->receive(buff.data(), buff.size(), md) == buff.size());
+    md = {};
+    md.timeout = 0.1; // the one of the call wins
+    CHECK(rx->receive(buff.data(), buff.size(), md) == 0);
+    CHECK(md.code == rx_code::TIMEOUT);
+}
+
 TEST_CASE("uhd stop isn't delayed by a thread that receives in a loop") {
     temp_dir dir;
     init_fake(dir, "x300");

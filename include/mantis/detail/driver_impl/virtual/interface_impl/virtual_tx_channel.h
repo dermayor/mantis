@@ -42,7 +42,7 @@ namespace mantis::driver_impl::virtual_i {
         errors::error_code recv_async_message(go::async_mtx_metadata& message, double timeout) override;
 
         //! virtual channels don't need the stream, but whoever takes the channel next shouldn't get old messages
-        void attach_stream(interfaces::i_tx_stream::sptr) override { this->messages.clear(); }
+        void attach_stream(interfaces::i_tx_stream::sptr stream) override;
 
         /**
          * @brief actually transmit the samples. Intended for internal use, doesn't check who the channel belongs to

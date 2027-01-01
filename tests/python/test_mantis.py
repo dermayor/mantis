@@ -55,6 +55,15 @@ class TestMantis(unittest.TestCase):
         self.assertEqual(tx.recv_async_message(message, 0.1), SUCCESS)
         self.assertEqual(message.code, mantis.metadata_errors.async_mtx_metadata_error_codes.BURST_ACK)
         self.assertEqual(tx.recv_async_message(message, 0.0), mantis.errors.error_code.TIMEOUT)
+        self.assertEqual(tx.recv_async_message(message), mantis.errors.error_code.TIMEOUT)
+
+    def test_timeout_is_optional(self):
+        for metadata in (mantis.mrx_metadata(), mantis.mtx_metadata()):
+            self.assertIsNone(metadata.timeout)
+            metadata.timeout = 2
+            self.assertEqual(metadata.timeout, 2.0)
+            metadata.timeout = None
+            self.assertIsNone(metadata.timeout)
 
     def test_buffer_checks(self):
         params = make_params("buffers")
