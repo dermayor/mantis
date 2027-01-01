@@ -143,6 +143,8 @@ if(UHD_FOUND)
   else()
     list(APPEND MANTIS_DRIVER_LIBS uhd) # update libs var
   endif()
+  # shown by --drivers_list. Not the same as the libs, which are full paths on macOS
+  list(APPEND MANTIS_ACTIVE_DRIVERS uhd)
 
   file(GLOB_RECURSE MANTIS_UHD_SOURCE_FILES src/detail/driver_impl/uhd/*.cpp)
 

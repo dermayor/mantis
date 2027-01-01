@@ -361,3 +361,8 @@ doesn't use pins yet.
   python, 115 with ASan/UBSan and with TSan, and 111 with clang (without the CLI and TUI programs). `engine/` compiles with
   libc++. New ones are in `test_engine.cpp`, `test_missions.cpp` and `test_app.cpp`. The app was also clicked through on a
   virtual screen. **Not tried**: a radio (the app can't use one), a real desktop, a Mac, and CI on GitHub.
+
+## Fixes after the first CI run on GitHub
+
+- **macOS with UHD**: `mantis --drivers_list` printed the path of the UHD library instead of `uhd`. The names of the drivers are
+  now in `MANTIS_ACTIVE_DRIVERS`, apart from the libraries to link. The CI job for macOS with UHD checks this.

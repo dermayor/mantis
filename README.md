@@ -123,7 +123,7 @@ Without `--name` it is called `mantis:base`, `mantis:tui`, `mantis:uhd` or `mant
     - Find the relevant driver package
     - If the package is found:
         - add a compile flag indicating so (example M_UHD)
-        - append the driver library to the variable MANTIS_DRIVER_LIBS var
+        - append the driver library to the variable MANTIS_DRIVER_LIBS var, and its name to MANTIS_ACTIVE_DRIVERS
         - append the src/detail/driver_impl/<new_driver>/*.cpp files to the SOURCE_FILES var
         - add an install() function in the cmake that installs the include/mantis/detail/driver_impl/<new_driver> directory to
           include/mantis/detail/driver_impl/
