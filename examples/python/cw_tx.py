@@ -1,15 +1,36 @@
 import mantis
 from mantis import errors as me
-from mantis import utils as mu
 import argparse
+import time
 import numpy as np
 
+mu = mantis.detail.utils
+
 THRESHOLD = 1e-6
-TX_BUFF_SIZE = 16e5
+TX_BUFF_SIZE = 1600000
 
 
 def passes_threshold(val_1, val_2):
     return abs(val_1 - val_2) < THRESHOLD
+
+
+def send_all(tx_channel, buff, tx_md):
+    """send may time out before sending everything. returns False if the channel is invalid"""
+    while len(buff) > 0:
+        if not tx_channel.is_valid():
+            mu.perror("SDR healthcheck failed, channel is no longer valid. shutting down...")
+            return False
+        sent = tx_channel.send(buff, tx_md)
+        if sent == 0:
+            time.sleep(0.01)
+        buff = buff[sent:]
+    return True
+
+
+def end_burst(tx_channel, buff, tx_md):
+    """let the sdr know that we're done on purpose, otherwise it's an underflow"""
+    tx_md.end_of_burst = True
+    tx_channel.send(buff[:0], tx_md)
 
 
 def main():
@@ -28,7 +49,7 @@ def main():
         "--lo",
         type=float,
         default=None,
-        help="lo offset freq [Hz] By default will allow SDR lib to choose most fitting lo",
+        help="absolute lo freq [Hz]. By default will allow SDR lib to choose most fitting lo",
     )
     parser.add_argument("-c", "--channel_num", type=int, default=0, help="channel num")
     parser.add_argument(
@@ -40,8 +61,6 @@ def main():
     )
 
     args = parser.parse_args()
-
-    d_manager = mantis.device_manager.get_instance()
 
     err, params = mantis.msdr_params.from_str(args.args)
     if err != me.error_code.SUCCESS:
@@ -62,13 +81,13 @@ def main():
     lo = args.lo
 
     # init sdr
-    err = d_manager.init(1, params)
+    err = mantis.init(1, params)
     if err != me.error_code.SUCCESS:
         mu.perror("Could not init relevant SDR: " + me.mantis_errno(err))
         return
 
     # acquire channel
-    err, tx_channel = d_manager.get_tx_channel(params, channel_num)
+    err, tx_channel = mantis.get_tx_channel(params, channel_num)
     if err != me.error_code.SUCCESS:
         mu.perror("Failed to acquire TX channel: " + me.mantis_errno(err))
         return
@@ -105,22 +124,21 @@ def main():
 
     sample_size = mu.get_sample_size()
 
-    num_samples = int(TX_BUFF_SIZE // sample_size)
+    num_samples = TX_BUFF_SIZE // sample_size
 
-    cw = np.ones(num_samples, dtype=np.complex64)
+    cw = np.ones(num_samples, dtype=np.complex64 if sample_size == 8 else np.complex128)
 
     tx_md = mantis.mtx_metadata()
     tx_md.start_of_burst = True
     tx_md.end_of_burst = False
 
     mu.pinfo("Starting CW Tx, will continue until stopped")
-    while True:
-        if not tx_channel.is_valid():
-            mu.perror(
-                "SDR healthcheck failed, channel is no longer valid. shutting down..."
-            )
-            break
-        tx_channel.send(cw, tx_md)
+    try:
+        while send_all(tx_channel, cw, tx_md):
+            pass
+    except KeyboardInterrupt:
+        pass
+    end_burst(tx_channel, cw, tx_md)
 
 
 if __name__ == "__main__":

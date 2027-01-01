@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mantis/mantis.h"
+#include "mantis/detail/utilities/prints.h"
 #include <pybind11/pybind11.h>
 
 void bind_prints(py::module_& m) {

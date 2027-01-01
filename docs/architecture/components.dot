@@ -1,0 +1,24 @@
+digraph components {
+  rankdir=TB; fontname="Helvetica"; compound=true; nodesep=0.35; ranksep=0.55;
+  node [shape=box, style="rounded,filled", fillcolor="#f6f8fa", fontname="Helvetica", fontsize=11];
+  edge [fontname="Helvetica", fontsize=9, color="#555555"];
+  subgraph cluster_clients { label="Clients"; style=dashed; fontsize=11;
+    cli [label="mantis binary\nsrc/mantis.cpp"]; excpp [label="C++ examples / users"]; expy [label="Python examples / users"]; }
+  pybind [label="pybind11 module\npython/pymantis.cpp"];
+  subgraph cluster_api { label="Public API  (include/mantis/lib, exported with MANTIS_API)"; style=filled; color="#e7f0fb"; fontsize=11;
+    bindings [label="mantis::init / find / get_*_channel / open_pipe\nlib/bindings.h", fillcolor="white"];
+    chan [label="go::mtx_channel / go::mrx_channel\ni_channel<i_tx_channel | i_rx_channel>", fillcolor="white"];
+    pipe [label="go::mpipe", fillcolor="white"]; types [label="msdr_params, metadata,\ntime_tag, errors", fillcolor="white"]; }
+  subgraph cluster_core { label="Core  (hidden)"; style=filled; color="#eef7ee"; fontsize=11;
+    dm [label="device_manager\n(singleton + monitoring thread)", fillcolor="white"];
+    msdr [label="go::msdr\nowns the channels", fillcolor="white"]; config [label="mantis::config\nmantis-config.json", fillcolor="white"]; }
+  subgraph cluster_drivers { label="Drivers  (detail/driver_impl, behind i_device_finder + i_channel)"; style=filled; color="#fdf3e4"; fontsize=11;
+    uhdf [label="uhd_device_finder\n(only with M_UHD)", fillcolor="white"]; uhdd [label="x300 / x400 / b200 / unknown\nvalidate + make", fillcolor="white"];
+    uhdc [label="uhd_tx_channel\nuhd_rx_channel", fillcolor="white"]; vf [label="virtual_device_finder", fillcolor="white"];
+    vfile [label="virtual *_channel_file", fillcolor="white"]; vsock [label="virtual *_channel_socket", fillcolor="white"]; msock [label="net::msocket", fillcolor="white"]; }
+  libuhd [label="libuhd / USRP", shape=cylinder]; files [label="Files", shape=cylinder]; net [label="TCP / UDP", shape=cylinder];
+  cli->bindings; excpp->bindings; expy->pybind; pybind->bindings; pybind->chan;
+  bindings->dm; pipe->bindings; dm->config [label="reads"]; dm->msdr [label="owns"]; dm->uhdf [label="init / find"]; dm->vf [label="init"];
+  msdr->chan [label="shared_ptr"]; uhdf->uhdd->uhdc->libuhd; vf->msdr [label="make", constraint=false]; msdr->vfile [label="virtual_utils"]; msdr->vsock [label="virtual_utils"];
+  vfile->files; vsock->msock->net; chan->types [style=dashed];
+}

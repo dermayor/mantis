@@ -13,6 +13,7 @@
   "CPU_SAMPLE_FORMAT": "fc32",
   "OTW_SDR_FORMAT": "sc16",
   "SOCKET_TYPE": 1,
+  "USE_DPDK": false,
   "VIRTUAL_MSDRS": [
     {
       "NAME": "mock",

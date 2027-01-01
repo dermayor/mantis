@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mantis/mantis.h"
+#include "mantis/detail/utilities/general.h"
 #include <pybind11/pybind11.h>
 
 void bind_general(py::module_& m) {

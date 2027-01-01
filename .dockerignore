@@ -1,0 +1,7 @@
+.git
+.idea
+.cache
+.venv
+build
+out
+cmake-build*

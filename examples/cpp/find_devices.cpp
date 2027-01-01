@@ -1,19 +1,18 @@
-//
-// Created by Jon Kler on 6/11/25.
-//
-
-#include <mantis/mantis.h>
 #include <boost/program_options.hpp>
+#include <iostream>
+#include <mantis/mantis.h>
+
+#include <mantis/detail/utilities/exceptions.h>
+#include <mantis/detail/utilities/prints.h> // This should NOT be included by third party users
 
 namespace po = boost::program_options;
 
 static std::string program_description = "Find all connected devices matching arguments.";
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     po::options_description desc(program_description + "\nOptions");
-    desc.add_options()
-            ("help,h", "produce help message")
-            ("args", po::value<std::string>(), "device args str. Leave empty to find all");
+    desc.add_options()("help,h", "produce help message")("args", po::value<std::string>(),
+                                                         "device args str. Leave empty to find all");
 
     po::variables_map vm;
     po::store(po::parse_command_line(argc, argv, desc), vm);
@@ -26,8 +25,6 @@ int main(int argc, char **argv) {
     po::notify(vm);
 
     mantis::utils::pversion();
-    
-    auto &d_manager = mantis::device_manager::get_instance();
 
     mantis::params::msdr_params params{};
     if (vm.count("args")) {
@@ -36,17 +33,17 @@ int main(int argc, char **argv) {
         }
     }
 
-    auto found_devices = d_manager.find(params);
+    auto found_devices = mantis::find(params);
 
     if (found_devices.empty()) {
         std::cout << "No Devices Found\n";
         return EXIT_SUCCESS;
     }
 
-    static int i = 0;
-    for (const auto &device_params: found_devices) {
+    size_t i = 0;
+    for (const auto& device_params : found_devices) {
         std::cout << "=================================\n";
-        std::cout << "Mantis Device " << std::to_string(i++) << "\n";
+        std::cout << "Mantis Device " << i++ << "\n";
         std::cout << "=================================\n";
         std::cout << device_params << std::endl;
         std::cout << "\n\n";

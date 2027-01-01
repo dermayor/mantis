@@ -1,0 +1,18 @@
+digraph classes {
+  rankdir=BT; fontname="Helvetica"; nodesep=0.3; ranksep=0.55;
+  node [shape=record, style=filled, fillcolor="#f6f8fa", fontname="Helvetica", fontsize=10];
+  edge [arrowhead=empty, color="#555555", fontname="Helvetica", fontsize=9];
+  irx [label="{«interface» i_rx_channel|+ receive(): size_t\l+ start() / stop()\l}", fillcolor="#e7f0fb"];
+  itx [label="{«interface» i_tx_channel|+ send(): size_t\l+ recv_async_message(): error_code\l}", fillcolor="#e7f0fb"];
+  icrx [label="{i_channel\<i_rx_channel\>\n= go::mrx_channel|rate / freq / gain / sync / healthcheck\l- atomic valid, usage\l}", fillcolor="#e7f0fb"];
+  ictx [label="{i_channel\<i_tx_channel\>\n= go::mtx_channel|rate / freq / gain / sync / healthcheck\l- atomic valid, usage\l}", fillcolor="#e7f0fb"];
+  urx [label="{uhd_channel\<i_rx_channel\>|- multi_usrp}", fillcolor="#fdf3e4"]; utx [label="{uhd_channel\<i_tx_channel\>|- multi_usrp}", fillcolor="#fdf3e4"];
+  vrxb [label="{virtual_channel\<i_rx_channel\>|# validate_not_in_pipe()}", fillcolor="#eef7ee"];
+  vrx [label="{virtual_rx_channel|+ receive()\l+ read() = 0\l}", fillcolor="#eef7ee"];
+  vtxb [label="{virtual_channel\<i_tx_channel\>|# validate_not_in_pipe()}", fillcolor="#eef7ee"];
+  vtx [label="{virtual_tx_channel|+ send()\l+ write() = 0\l- async message queue\l}", fillcolor="#eef7ee"];
+  a [label="uhd_rx_channel", fillcolor="#fdf3e4"]; b [label="uhd_tx_channel", fillcolor="#fdf3e4"];
+  c [label="virtual_rx_channel_file", fillcolor="#eef7ee"]; d [label="virtual_rx_channel_socket", fillcolor="#eef7ee"];
+  e [label="virtual_tx_channel_file", fillcolor="#eef7ee"]; f [label="virtual_tx_channel_socket", fillcolor="#eef7ee"];
+  icrx->irx; ictx->itx; urx->icrx; utx->ictx; vrx->vrxb; vrxb->icrx; vtxb->ictx; vtx->vtxb; a->urx; b->utx; c->vrx; d->vrx; e->vtx; f->vtx;
+}
